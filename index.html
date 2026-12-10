@@ -53,7 +53,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
   <div class="row" style="margin-top:8px">
     <label class="thr">Throttle <input type="range" id="thr" min="0" max="100" value="0" aria-label="Throttle"></label>
     <button class="btn" id="rh" aria-pressed="false">Reheat</button>
-    <button class="btn" id="reset">Reset to runway</button>
+    <button class="btn" id="reset">Restart scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout, and holding <b>B</b> re-runs the cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, R for reheat, H for the readout.</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
@@ -449,12 +449,30 @@ function updateDoors(dt) {
   doors.t = Math.min(1, doors.t + dt / 7);
   const k = doors.t * doors.t * (3 - 2 * doors.t);
   layoutDoors(k);
-  if (before < 1 && doors.t >= 1) { doors.opening = false; showMsg('Doors open\nThrottle up, taxi out and roll straight onto runway 03', 8); }
+  if (before < 1 && doors.t >= 1) doors.opening = false;
+}
+// engine start, timed to the recorded start-up sequence
+const START_LEN = 60;
+const START_STEPS = [[0, 'SCRAMBLE!\nFuel pumps on, QRA doors opening'], [3, 'Starting No.1 engine'], [9, 'No.1 engine running at 20%'],
+  [20, 'Starting No.2 engine'], [45, 'No.2 engine up to speed'], [START_LEN, 'Both engines good\nThrottle up, taxi out and roll onto runway 03']];
+function updateStart(dt) {
+  if (ac.running) { ac.startT += dt; return; }
+  const before = ac.startT; ac.startT += dt;
+  for (const [t, m] of START_STEPS) if (before < t && ac.startT >= t || (t === 0 && before === 0)) showMsg(m, t === START_LEN ? 8 : 30);
+  if (ac.startT >= START_LEN) { ac.running = true; buzz(.4, 60); }
 }
 function scramble() {
   doors.t = 0; doors.opening = true;
   layoutDoors(0);
-  showMsg('SCRAMBLE!\nQRA doors opening…', 8);
+  ac.running = false; ac.startT = 0;
+  showMsg(START_STEPS[0][1], 30);
+  audioStartup();
+}
+function readyInShed() { // after a crash: back in the shed, doors open, engines already running
+  doors.t = 1; doors.opening = false; layoutDoors(1);
+  ac.running = true; ac.startT = START_LEN + 10;
+  showMsg('Back in the QRA shed\nEngines running, doors open', 5);
+  audioStartup();
 }
 
 /* ================= high cirrus ================= */
@@ -578,19 +596,20 @@ function showMsg(text, secs) {
 }
 
 /* ================= aircraft ================= */
-const ac = { pos: new THREE.Vector3(), hdg: 0, pitch: 0, bank: 0, v: 0, thr: 0, spool: 0, reheat: false, onGround: true, crashed: 0 };
-function resetAircraft() {
+const ac = { pos: new THREE.Vector3(), hdg: 0, pitch: 0, bank: 0, v: 0, thr: 0, spool: 0, reheat: false, onGround: true, crashed: 0, running: false, startT: 0 };
+function resetAircraft(quick) {
   ac.pos.copy(qra.position).addScaledVector(RWY_DIR, -10); ac.pos.y = EYE; // parked inside the QRA shed
   ac.hdg = RWY_HDG; ac.pitch = 0; ac.bank = 0; ac.v = 0; ac.thr = 0; ac.spool = 0; ac.reheat = false; ac.onGround = true; ac.crashed = 0;
   $('thr').value = 0; syncRh();
-  scramble();
+  if (quick === true) readyInShed(); else scramble();
 }
 resetAircraft();
 const G = 9.81, DRAG = 1.3e-4;
 function stepFlight(dt, pIn, rIn) {
-  if (ac.crashed > 0) { ac.crashed -= dt; if (ac.crashed <= 0) resetAircraft(); return; }
+  if (ac.crashed > 0) { ac.crashed -= dt; if (ac.crashed <= 0) resetAircraft(true); return; }
+  if (!ac.running) { ac.thr = 0; ac.reheat = false; syncRh(); }
   ac.spool += (ac.thr - ac.spool) * Math.min(1, dt / 1.4);
-  if (doors.t < 1) { ac.v = 0; return; } // brakes on until the QRA doors are open
+  if (doors.t < 1 || !ac.running) { ac.v = 0; return; } // brakes on until the doors are open and both engines are running
   const thrust = ac.spool * 8.5 + (ac.reheat ? 6.5 * Math.max(.4, ac.spool) : 0);
   const eff = clamp((ac.v - 40) / 50, 0, 1);
   let acc = thrust - DRAG * ac.v * ac.v - G * Math.sin(ac.pitch);
@@ -618,7 +637,7 @@ function stepFlight(dt, pIn, rIn) {
     if (ac.pos.y <= EYE) {
       const vs = Math.sin(ac.pitch) * ac.v;
       if (ac.pitch > -10 * D2R && vs > -9 && Math.abs(ac.bank) < 25 * D2R) { ac.onGround = true; ac.pos.y = EYE; ac.pitch = Math.max(0, ac.pitch); showMsg('Touchdown', 3); }
-      else { ac.crashed = 3; ac.v = 0; ac.pos.y = EYE; showMsg('Crashed!\nResetting to the runway…', 3); buzz(1, 300); }
+      else { ac.crashed = 3; ac.v = 0; ac.pos.y = EYE; showMsg('Crashed!\nBack to the QRA shed…', 3); buzz(1, 300); }
     }
   }
 }
@@ -633,7 +652,7 @@ function applyAircraft() {
 }
 
 /* ================= sound ================= */
-let audio = null;
+var audio = null; // var: the scramble at start-up looks at it before this line runs
 function initAudio() {
   if (audio) { audio.ctx.resume && audio.ctx.resume(); return; }
   try {
@@ -646,12 +665,61 @@ function initAudio() {
     const roar = mk('bandpass', 300); roar.flt.Q.value = .7;
     const rh = mk('lowpass', 140), wind = mk('highpass', 900);
     const osc = ctx.createOscillator(); osc.type = 'sine'; const og = ctx.createGain(); og.gain.value = 0; osc.connect(og); og.connect(master); osc.start();
-    audio = { ctx, roar, rh, wind, osc, og };
+    audio = { ctx, master, roar, rh, wind, osc, og, rec: null };
+    loadRecordings();
   } catch (e) { audio = null; }
+}
+// Recorded engine sound (audio/ folder). Without it, the synthesized sound above is used.
+const REC_FILES = { startup: 'audio/startup.mp3', idle: 'audio/idle.wav', mid: 'audio/mid.wav', full: 'audio/full.wav', reheat: 'audio/reheat.wav', light: 'audio/light.mp3' };
+async function loadRecordings() {
+  const ctx = audio.ctx, buf = {};
+  try {
+    await Promise.all(Object.entries(REC_FILES).map(async ([k, f]) => {
+      const r = await fetch(f); if (!r.ok) throw new Error(f);
+      buf[k] = await ctx.decodeAudioData(await r.arrayBuffer());
+    }));
+  } catch (e) { return; }
+  const rec = { buf, loops: {} };
+  for (const k of ['idle', 'mid', 'full', 'reheat']) {
+    const src = ctx.createBufferSource(); src.buffer = buf[k]; src.loop = true;
+    const g = ctx.createGain(); g.gain.value = 0; src.connect(g); g.connect(audio.master);
+    src.start(0, Math.random() * buf[k].duration); rec.loops[k] = { src, g };
+  }
+  rec.startG = ctx.createGain(); rec.startG.connect(audio.master);
+  audio.rec = rec;
+  audioStartup();
+}
+function audioStartup() { // (re)start the recorded start-up from where the sequence has got to
+  const rec = audio && audio.rec; if (!rec) return;
+  if (rec.startSrc) { try { rec.startSrc.stop(); } catch (e) {} rec.startSrc = null; }
+  if (ac.startT >= rec.buf.startup.duration - .5) return;
+  const src = audio.ctx.createBufferSource(); src.buffer = rec.buf.startup; src.connect(rec.startG);
+  rec.startG.gain.value = 1; src.start(0, ac.startT); rec.startSrc = src;
+}
+function reheatLight() {
+  const rec = audio && audio.rec; if (!rec || !ac.running) return;
+  const src = audio.ctx.createBufferSource(); src.buffer = rec.buf.light; const g = audio.ctx.createGain(); g.gain.value = .9;
+  src.connect(g); g.connect(audio.master); src.start();
 }
 function updateAudio() {
   if (!audio) return;
   const t = audio.ctx.currentTime, s = ac.crashed > 0 ? 0 : ac.spool, tc = .15;
+  audio.wind.gn.gain.setTargetAtTime(Math.min(.22, ac.v / 320 * .22), t, tc);
+  const rec = audio.rec;
+  if (rec) {
+    // fade the start-up recording into the idle loop, then crossfade idle → mid → full with the throttle
+    const on = ac.crashed > 0 ? 0 : clamp((ac.startT - (START_LEN - 1.5)) / 2.5, 0, 1);
+    rec.startG.gain.setTargetAtTime(ac.crashed > 0 ? 0 : 1 - on, t, .3);
+    const M = .55, a = clamp(s / M, 0, 1), b = clamp((s - M) / (1 - M), 0, 1), h = Math.PI / 2;
+    const w = { idle: Math.cos(a * h) * .6, mid: Math.sin(a * h) * Math.cos(b * h) * .8, full: Math.sin(b * h), reheat: ac.reheat ? .95 * Math.max(.5, s) : 0 };
+    const pos = { idle: 0, mid: M, full: 1, reheat: 1 };
+    for (const k in rec.loops) {
+      const L = rec.loops[k];
+      L.g.gain.setTargetAtTime(w[k] * on, t, k === 'reheat' ? .25 : tc);
+      L.src.playbackRate.setTargetAtTime(clamp(1 + .22 * (s - pos[k]), .85, 1.12), t, tc);
+    }
+    return;
+  }
   audio.roar.flt.frequency.setTargetAtTime(220 + 1300 * s, t, tc); audio.roar.gn.gain.setTargetAtTime(.04 + .32 * s, t, tc);
   audio.rh.gn.gain.setTargetAtTime(ac.reheat && !ac.crashed ? .55 * Math.max(.4, s) : 0, t, .3);
   audio.wind.gn.gain.setTargetAtTime(Math.min(.22, ac.v / 320 * .22), t, tc);
@@ -714,7 +782,7 @@ function readXR(dt, frame) {
     return out;
   }
   if (stickClick) { hudOn = !hudOn; store.set('t5-hud', hudOn); }
-  if (aEdge) { ac.reheat = !ac.reheat; syncRh(); buzz(.5, 40); }
+  if (aEdge) { toggleReheat(); buzz(.5, 40); }
   if (Math.abs(sy) > .15) ac.thr = clamp(ac.thr - Math.sign(sy) * (Math.abs(sy) - .15) / .85 * .55 * dt, 0, 1);
   if (xr.neutralUp && pose) {
     const u = tmpV.copy(xr.neutralUp).applyQuaternion(gripQ);
@@ -731,7 +799,7 @@ addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
   keys.add(e.key.toLowerCase()); initAudio();
   if (e.key.startsWith('Arrow')) e.preventDefault();
-  if (e.key === 'r' || e.key === 'R') { ac.reheat = !ac.reheat; syncRh(); }
+  if (e.key === 'r' || e.key === 'R') toggleReheat();
   if (e.key === 'h' || e.key === 'H') { hudOn = !hudOn; store.set('t5-hud', hudOn); }
   if (e.key === 'Backspace') resetAircraft();
 });
@@ -754,9 +822,10 @@ function readPreview(dt) {
 }
 
 /* ================= UI ================= */
+function toggleReheat() { if (!ac.running) return; ac.reheat = !ac.reheat; syncRh(); if (ac.reheat) reheatLight(); }
 function syncRh() { const b = $('rh'); b.classList.toggle('on', ac.reheat); b.setAttribute('aria-pressed', ac.reheat); }
 $('thr').addEventListener('input', e => { ac.thr = e.target.value / 100; initAudio(); });
-$('rh').addEventListener('click', () => { ac.reheat = !ac.reheat; syncRh(); initAudio(); });
+$('rh').addEventListener('click', () => { initAudio(); toggleReheat(); });
 $('reset').addEventListener('click', () => resetAircraft());
 $('min').addEventListener('click', () => { const s = $('sheet').classList.toggle('small'); $('min').textContent = s ? '+' : '–'; });
 const enterBtn = $('enter');
@@ -788,7 +857,7 @@ async function setupOffline() {
   if (!('serviceWorker' in navigator) || !('caches' in window)) return;
   try { await navigator.serviceWorker.register('sw.js'); } catch (e) { return; }
   const btn = $('dl'); btn.hidden = false;
-  const shell = ['./', 'index.html', 'sw.js', 'vendor/three.module.min.js'];
+  const shell = ['./', 'index.html', 'sw.js', 'vendor/three.module.min.js', ...Object.values(REC_FILES)];
   const have = await caches.open('t5-imagery').then(c => c.keys()).then(k => k.length).catch(() => 0);
   if (have && imagery.ok && have >= imagery.files.length) btn.textContent = 'Saved for offline ✓';
   btn.onclick = async () => {
@@ -824,7 +893,7 @@ renderer.setAnimationLoop((time, frame) => {
     if (ac.onGround && ac.v > 3) buzz(Math.min(.35, ac.v / 220), 18);
     else if (!ac.onGround && ac.v < 80) buzz(.25, 18);
   }
-  if (!xr.cal) updateDoors(dt);
+  if (!xr.cal) { updateDoors(dt); updateStart(dt); }
   applyAircraft();
   updateClouds(ac.pos.x, ac.pos.z);
   updateImagery(ac.pos.x, ac.pos.z);
@@ -836,7 +905,7 @@ renderer.setAnimationLoop((time, frame) => {
   renderer.render(scene, camera);
 });
 
-window.T5 = { ac, resetAircraft, toLocal }; // handy for debugging from the console
+window.T5 = { ac, resetAircraft, toLocal, get audio() { return audio; } }; // handy for debugging from the console
 /* ================= start ================= */
 checkXR();
 setTimeout(async () => {
