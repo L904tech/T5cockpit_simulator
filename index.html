@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14284f">
+<link rel="icon" href="icons/icon-192.png">
 <title>T5cockpit_Simulator</title>
 <meta name="claude:search" content="A mixed-reality flight simulator for sitting in a real English Electric Lightning T5 cockpit with a Meta Quest 3. The real cockpit stays visible through passthrough while the view outside the canopy becomes a sunny sky over North Lincolnshire, taking off from RAF Binbrook and flying north over Grimsby, the Humber and the Yorkshire coast to Whitby. A tilted controller acts as the joystick and the thumbstick sets the throttle, with a reheat toggle.">
 <style>
@@ -56,7 +59,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Restart scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, R for reheat, H for the readout.</p>
-  <p class="attr">Version 10 Dec 20:12</p>
+  <p class="attr">Version 10 Dec 21:30</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1009,7 +1012,7 @@ async function setupOffline() {
   if (!('serviceWorker' in navigator) || !('caches' in window)) return;
   try { await navigator.serviceWorker.register('sw.js'); } catch (e) { return; }
   const btn = $('dl'); btn.hidden = false;
-  const shell = ['./', 'index.html', 'sw.js', 'vendor/three.module.min.js', ...Object.values(REC_FILES), 'models/lightning.bin'];
+  const shell = ['./', 'index.html', 'sw.js', 'vendor/three.module.min.js', ...Object.values(REC_FILES), 'models/lightning.bin', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
   const have = await caches.open('t5-imagery').then(c => c.keys()).then(k => k.length).catch(() => 0);
   if (have && imagery.ok && have >= imagery.files.length) btn.textContent = 'Saved for offline ✓';
   btn.onclick = async () => {

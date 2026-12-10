@@ -36,8 +36,8 @@ jobs:
       - name: Assemble site
         run: |
           mkdir -p site/imagery
-          cp index.html sw.js site/
-          cp -r vendor audio models site/
+          cp index.html sw.js manifest.webmanifest site/
+          cp -r vendor audio models icons site/
           python tools/build_imagery.py site/imagery
           touch site/.nojekyll
 

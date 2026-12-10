@@ -1,0 +1,14 @@
+{
+  "name": "T5cockpit Simulator",
+  "short_name": "T5 Lightning",
+  "description": "Mixed-reality Lightning T5 flight simulator for the Quest 3: QRA scramble from RAF Binbrook.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14284f",
+  "theme_color": "#14284f",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
