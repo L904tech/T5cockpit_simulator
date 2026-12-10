@@ -92,7 +92,7 @@ const aniso = renderer.capabilities.getMaxAnisotropy();
 const scene = new THREE.Scene();
 const HORIZON = new THREE.Color(0xc9def0);
 scene.fog = new THREE.FogExp2(HORIZON, 1 / 52000);
-const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 260000);
+const camera = new THREE.PerspectiveCamera(72, 1, 0.1, 260000);
 
 const cockpit = new THREE.Group(); scene.add(cockpit);        // pilot eye frame (fixed in the room)
 const worldRoot = new THREE.Group(); worldRoot.matrixAutoUpdate = false; scene.add(worldRoot);
@@ -100,6 +100,7 @@ const skyRoot = new THREE.Group(); skyRoot.matrixAutoUpdate = false; scene.add(s
 
 /* ================= cockpit mask (calibrated) ================= */
 const cal = Object.assign({ sill: -0.30, left: -0.40, right: 0.95, front: -0.75, coam: -0.12, back: 0.55 }, store.get('t5-cal', {}));
+if (cal.side === undefined) cal.side = cal.coam - .06; // top of the outer instrument panels (A1 either side of the main flight panel)
 const maskMat = new THREE.MeshBasicMaterial({ color: 0x1b1d20, side: THREE.DoubleSide });
 const tub = new THREE.Group(); cockpit.add(tub);
 const wallGeo = new THREE.PlaneGeometry(1, 1);
@@ -107,16 +108,42 @@ const walls = { left: new THREE.Mesh(wallGeo, maskMat), right: new THREE.Mesh(wa
 for (const w of Object.values(walls)) { w.renderOrder = -10; tub.add(w); }
 const railMat = new THREE.LineBasicMaterial({ color: 0xff8a1a, depthTest: false, transparent: true });
 const rails = new THREE.LineSegments(new THREE.BufferGeometry(), railMat); rails.renderOrder = 50; rails.visible = false; cockpit.add(rails);
+// Top edge of the instrument panel seen from the seat, left to right (T5 layout: consoles, panel A1, raised main flight panel in the middle)
+function panelProfile() {
+  const { left, right, coam, side } = cal, w = right - left, c = (left + right) / 2, con = side - .07;
+  return [[left, con], [left + .17 * w, con], [left + .21 * w, side], [c - .15 * w, side], [c - .11 * w, coam],
+    [c + .11 * w, coam], [c + .15 * w, side], [right - .21 * w, side], [right - .17 * w, con], [right, con]];
+}
+const sparMat = new THREE.MeshBasicMaterial({ color: 0x1d2023 });
+const spars = new THREE.Group(); cockpit.add(spars);
+function buildSpars() {
+  for (const m of spars.children) m.geometry.dispose();
+  spars.clear();
+  const { sill, left, right, front, coam, back } = cal, w = right - left, c = (left + right) / 2;
+  const top = coam + .62, zt = front + .34, V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const tube = (pts, r) => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, r, 8), sparMat); m.renderOrder = 40; spars.add(m); };
+  // windscreen arch, from rail to rail over the top
+  tube([V(left, sill, front + .16), V(left + .05, coam + .3, front + .13), V(c - .26 * w, top - .05, zt - .05), V(c, top, zt), V(c + .26 * w, top - .05, zt - .05), V(right - .05, coam + .3, front + .13), V(right, sill, front + .16)], .022);
+  // the two posts either side of the flat centre windscreen
+  for (const s of [-1, 1]) tube([V(c + s * .15 * w, coam + .01, front + .03), V(c + s * .135 * w, (coam + top) / 2, (front + zt) / 2 - .01), V(c + s * .12 * w, top - .02, zt - .01)], .016);
+  // canopy hoop behind the seats
+  tube([V(left, sill, back - .05), V(left + .06, .1, back - .1), V(c, .3, back - .16), V(right - .06, .1, back - .1), V(right, sill, back - .05)], .022);
+}
 function buildTub() {
   const { sill, left, right, front, coam, back } = cal, bot = -2.5, w = right - left, d = back - front;
   const set = (m, x, y, z, sx, sy, ry, rx) => { m.position.set(x, y, z); m.scale.set(sx, sy, 1); m.rotation.set(rx || 0, ry || 0, 0); };
   set(walls.left, left, (sill + bot) / 2, (front + back) / 2, d, sill - bot, Math.PI / 2);
   set(walls.right, right, (sill + bot) / 2, (front + back) / 2, d, sill - bot, Math.PI / 2);
-  set(walls.front, (left + right) / 2, (coam + bot) / 2, front, w, coam - bot, 0);
+  const prof = panelProfile(), shp = new THREE.Shape();
+  shp.moveTo(left, bot); for (const [x, y] of prof) shp.lineTo(x, y); shp.lineTo(right, bot); shp.closePath();
+  if (walls.front.geometry !== wallGeo) walls.front.geometry.dispose();
+  walls.front.geometry = new THREE.ShapeGeometry(shp); set(walls.front, 0, 0, front, 1, 1, 0);
   set(walls.back, (left + right) / 2, (sill + bot) / 2, back, w, sill - bot, 0);
   set(walls.floor, (left + right) / 2, bot, (front + back) / 2, w, d, 0, -Math.PI / 2);
-  const P = [left, sill, back, left, sill, front, right, sill, back, right, sill, front, left, coam, front, right, coam, front, left, sill, back, right, sill, back];
+  const P = [left, sill, back, left, sill, front, right, sill, back, right, sill, front, left, sill, back, right, sill, back];
+  for (let i = 1; i < prof.length; i++) P.push(prof[i - 1][0], prof[i - 1][1], front, prof[i][0], prof[i][1], front);
   rails.geometry.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  buildSpars();
 }
 buildTub();
 function setMaskMode(xr) { maskMat.colorWrite = !xr; maskMat.needsUpdate = true; }
@@ -147,7 +174,9 @@ function placeQuad(mesh, n, s, w, e, y) {
 }
 const groundLayers = [];
 function groundMesh(mat, order) {
-  mat.depthWrite = false; mat.transparent = true; // all ground layers sort together by renderOrder
+  // Ground layers are drawn first, in renderOrder, without writing depth; buildings and aircraft then paint over them.
+  // (Depth-testing the huge ground triangles made grass flicker through the hangar floor and walls.)
+  mat.depthWrite = false; mat.transparent = false;
   const m =new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); m.renderOrder = order; worldRoot.add(m); groundLayers.push(m); return m;
 }
 const base = groundMesh(new THREE.MeshBasicMaterial({ color: 0x6d8a52 }), 0);
@@ -280,6 +309,7 @@ const hangars = new THREE.Group();
 /* ================= QRA shed: twin-bay hangar at the start of runway 03 ================= */
 // Local frame: origin at the front (door line) of our bay, -z points out of the doors along the runway, +x to the right.
 const QRA_GAP = 70; // metres of apron between the doors and the runway threshold
+let procJet = null; // simple stand-in Lightning, replaced by the detailed model once it loads
 const qra = new THREE.Group();
 qra.position.copy(RWY_DIR).multiplyScalar(-RWY_LEN / 2 - QRA_GAP); qra.rotation.y = -RWY_HDG; worldRoot.add(qra);
 const BAY = 18, WALL = .5, EAVE = 7.8, APEX = 10.2, EXT_H = 10.8, DEEP = 26, DOOR_H = 7.6, DOOR_N = 8;
@@ -292,8 +322,8 @@ function layoutDoors(k) { // concertina doors: each bay splits in the middle and
   const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
   const tex = (c, rep) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; };
   const ribBase = (() => { const [c, g] = cv(64, 4); for (let x = 0; x < 64; x++) { const v = 200 + 55 * Math.cos(x / 64 * Math.PI * 2) | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, 0, 1, 4); } return tex(c); })();
-  const rib = (col, ribs, emi) => { const t = ribBase.clone(); t.needsUpdate = true; t.repeat.set(ribs, 1); return new THREE.MeshLambertMaterial({ map: t, color: col, emissive: emi || 0, side: THREE.DoubleSide }); };
-  const plain = (col, emi) => new THREE.MeshLambertMaterial({ color: col, emissive: emi || 0, side: THREE.DoubleSide });
+  const rib = (col, ribs, emi) => { const t = ribBase.clone(); t.needsUpdate = true; t.repeat.set(ribs, 1); return new THREE.MeshLambertMaterial({ map: t, color: col, emissive: emi || 0 }); };
+  const plain = (col, emi, dbl) => new THREE.MeshLambertMaterial({ color: col, emissive: emi || 0, side: dbl ? THREE.DoubleSide : THREE.FrontSide });
   const box = (w, h, d, x, y, z, m, parent) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.renderOrder = 20; (parent || qra).add(b); return b; };
   const quad = (pts, uvs, m) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); geo.setIndex(pts.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]); geo.computeVertexNormals(); const o = new THREE.Mesh(geo, m); o.renderOrder = 20; qra.add(o); return o; };
   const L = -BAY / 2 - WALL, R = BAY * 1.5 + WALL * 2, W = R - L, cx = (L + R) / 2, B2 = BAY + WALL;
@@ -326,7 +356,7 @@ function layoutDoors(k) { // concertina doors: each bay splits in the middle and
   box(W - WALL * 2, EAVE, .08, cx, EAVE / 2, DEEP - WALL - .05, rib(0xcfd0c9, W / .25, 0x34332f));
   const slope = Math.atan2(APEX - EAVE, BAY / 2), rafter = Math.hypot(APEX - EAVE, BAY / 2), zb = DEEP - WALL - .1;
   for (const bx of [0, B2]) {
-    quad([[bx - BAY / 2, EAVE, zb], [bx + BAY / 2, EAVE, zb], [bx, APEX, zb]], [0, 0, 1, 0, .5, 1], plain(0xc4c5be, 0x2a2a27)); // back gable
+    quad([[bx - BAY / 2, EAVE, zb], [bx + BAY / 2, EAVE, zb], [bx, APEX, zb]], [0, 0, 1, 0, .5, 1], plain(0xc4c5be, 0x2a2a27, true)); // back gable
     const gate = new THREE.Mesh(new THREE.PlaneGeometry(BAY * .62, 6.2), gateM); gate.position.set(bx, 3.1, zb - .08); gate.renderOrder = 20; qra.add(gate); // lattice gates
     box(BAY * .62 + .6, .5, .3, bx, 6.45, zb - .1, steel);
     for (const s of [-1, 1]) {
@@ -370,7 +400,7 @@ function layoutDoors(k) { // concertina doors: each bay splits in the middle and
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; })();
   const apron = groundMesh(new THREE.MeshBasicMaterial({ map: apronTex }), 10);
   apron.position.set(0, .02, -(QRA_GAP + 6) / 2 + 2); apron.scale.set(26, QRA_GAP + 6, 1); apron.rotation.x = -Math.PI / 2; worldRoot.remove(apron); qra.add(apron);
-  qra.add(makeLightning(B2, 10.5));
+  procJet = makeLightning(B2, 10.5); qra.add(procJet);
 }
 function oldQraUnused() {
   const wallM = new THREE.MeshLambertMaterial({ color: 0x737a68, side: THREE.DoubleSide });
@@ -443,6 +473,71 @@ function makeLightning(x, z) {
   for (const [px, pz] of [[-2.6, 3.4], [2.6, 3.4], [0, -5.6]]) { add(leg, dark, px, 1.05, pz); add(wheel, dark, px, .42, pz, 0, 0, Math.PI / 2); }
   return g;
 }
+/* ---------- detailed Lightning for bay 2 (models/lightning.bin, from the owner's OBJ) ---------- */
+// Livery painted in the shader from model coordinates (nose at x = -24.6, tail +45.7, y up, z span):
+// green/grey camouflage on top and down the upper sides, silver underneath, roundels, fin flash and fin disc.
+const LIVERY_GLSL = `
+float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float vnoise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+vec3 roundel(vec3 col, float d, float r){ if (d < r * .5) return vec3(.70, .10, .12); if (d < r) return vec3(.10, .17, .52); return col; }
+vec3 livery(vec3 p, vec3 n){
+  vec3 silver = vec3(.70, .72, .73), green = vec3(.27, .32, .22), grey = vec3(.42, .45, .46);
+  bool fin = p.x > 29.0 && p.y > 71.5 && abs(p.z) < 1.2;
+  bool top = n.y > .3 || (p.y > 66.8 && abs(n.y) < .9) || fin;
+  vec3 c = silver;
+  if (top) { float k = vnoise(p * vec3(.11, .15, .11) + 3.0) + .35 * vnoise(p * .33); c = k > .78 ? green : grey; }
+  if (p.x < -23.0) c = vec3(.22, .23, .24);                                     // intake lip and shock cone
+  if (p.x > 43.6 && p.y < 72.0) c = vec3(.12, .12, .12);                        // jet pipes
+  if (p.x > -12.5 && p.x < -3.5 && p.y > 69.6 && abs(p.z) < 2.7) c = vec3(.13, .17, .2); // canopy glazing
+  if (abs(n.z) > .45 && p.y < 72.0) c = roundel(c, length(p.xy - vec2(-15.5, 66.4)), 2.3); // nose roundels
+  if (n.y > .3) c = roundel(c, length(vec2(p.x - 27.0, abs(p.z) - 15.0)), 2.6);           // upper wing roundels
+  if (fin && abs(n.z) > .5) {
+    if (p.x > 39.3 && p.x < 43.6 && p.y > 72.4 && p.y < 76.2) c = p.x < 41.45 ? vec3(.72, .1, .12) : vec3(.1, .17, .52); // fin flash
+    if (length(p.xy - vec2(39.2, 79.2)) < 1.45) c = vec3(.93);                  // white fin disc
+  }
+  return c;
+}`;
+function liveryMaterial() {
+  const m = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjP;\nvarying vec3 vObjN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjP = position; vObjN = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjP;\nvarying vec3 vObjN;\n' + LIVERY_GLSL)
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = livery(vObjP, normalize(vObjN));');
+  };
+  return m;
+}
+async function loadHangarLightning() {
+  let buf;
+  try { const r = await fetch('models/lightning.bin'); if (!r.ok) return; buf = await r.arrayBuffer(); } catch (e) { return; }
+  const dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x314e544c) return; // 'LTN1'
+  const nv = dv.getUint32(4, true), ni = dv.getUint32(8, true);
+  let o = 12; const pos = new Float32Array(buf, o, nv * 3); o += nv * 12;
+  const nrm = new Int8Array(buf, o, nv * 3); o += Math.ceil(nv * 3 / 4) * 4;
+  const idx = new Uint16Array(buf, o, ni);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  const S = 16.8 / 70.26; // model length → real Lightning length (m)
+  const jet = new THREE.Group(); jet.position.set(BAY + WALL, 0, 10.5);
+  const body = new THREE.Mesh(geo, liveryMaterial()); body.renderOrder = 20;
+  body.rotation.y = -Math.PI / 2; body.scale.setScalar(S); body.position.set(0, -57.57 * S + .45, -10 * S); // nose towards the doors
+  jet.add(body);
+  // undercarriage (the model has none): main legs under the wings, nose leg forward
+  const dark = new THREE.MeshLambertMaterial({ color: 0x3a3d40 }), tyre = new THREE.MeshLambertMaterial({ color: 0x1b1b1b }), hub = new THREE.MeshLambertMaterial({ color: 0xb8bcbd });
+  const part = (geo, m, x, y, z, rz) => { const p = new THREE.Mesh(geo, m); p.position.set(x, y, z); if (rz) p.rotation.z = rz; p.renderOrder = 20; jet.add(p); };
+  for (const [x, z, top, r] of [[-1.9, 2.4, 2.6, .45], [1.9, 2.4, 2.6, .45], [0, -5.7, 1.45, .32]]) {
+    part(new THREE.CylinderGeometry(.07, .08, top - r, 10), dark, x, (top + r) / 2, z);
+    part(new THREE.CylinderGeometry(r, r, .22, 20), tyre, x, r, z, Math.PI / 2);
+    part(new THREE.CylinderGeometry(r * .55, r * .55, .24, 16), hub, x, r, z, Math.PI / 2);
+  }
+  if (procJet) qra.remove(procJet);
+  qra.add(jet);
+}
+loadHangarLightning();
 function updateDoors(dt) {
   if (!doors.opening) return;
   const before = doors.t;
@@ -550,12 +645,12 @@ function updateImagery(x, z) {
     const d = Math.hypot(c.cx - x, c.cz - z);
     if (d < c.far && c.state === 'none' && loading < 2) {
       c.state = 'loading'; loading++;
-      loadTexture('imagery/' + c.file).then(t => { c.mesh.material.map = t; c.mesh.material.needsUpdate = true; c.mesh.visible = true; c.state = 'ready'; c.fade = 0; })
+      loadTexture('imagery/' + c.file).then(t => { c.mesh.material.map = t; c.mesh.material.transparent = true; c.mesh.material.needsUpdate = true; c.mesh.visible = true; c.state = 'ready'; c.fade = 0; })
         .catch(() => { c.state = 'failed'; }).finally(() => { loading--; });
     } else if (d > c.far * 1.6 && c.state === 'ready') {
       c.mesh.material.map.dispose(); c.mesh.material.map = null; c.mesh.visible = false; c.state = 'none';
     }
-    if (c.state === 'ready' && c.fade < 1) { c.fade = Math.min(1, c.fade + .03); c.mesh.material.opacity = c.fade; }
+    if (c.state === 'ready' && c.fade < 1) { c.fade = Math.min(1, c.fade + .03); c.mesh.material.opacity = c.fade; if (c.fade >= 1) { c.mesh.material.transparent = false; c.mesh.material.needsUpdate = true; } }
   }
 }
 
@@ -570,17 +665,22 @@ const hud = panel(768, 96, .42, .0525);
 const msg = panel(1024, 300, .62, .182);
 let hudOn = store.get('t5-hud', true), msgText = '', msgUntil = 0;
 function placePanels() {
-  hud.m.position.set(0, cal.coam + .055, cal.front + .06);
+  hud.m.position.set(0, cal.side - .05, cal.front + .08); // sits on the instrument panel, below the windscreen
   msg.m.position.set(0, cal.coam + .25, cal.front - .25);
 }
 placePanels();
+function engineRpm() { // both engines: climbs to 20% during the start, then 20–100% with the throttle
+  if (ac.crashed > 0) return 0;
+  if (!ac.running) { const t = ac.startT, e1 = 20 * clamp((t - 15) / 17, 0, 1), e2 = 20 * clamp((t - 32) / 32, 0, 1); return (e1 + e2) / 2; }
+  return 20 + 80 * ac.spool;
+}
 function drawHud() {
   const { g, c } = hud; g.clearRect(0, 0, c.width, c.height);
   g.fillStyle = 'rgba(10,12,12,.55)'; g.beginPath(); g.roundRect(2, 2, c.width - 4, c.height - 4, 18); g.fill();
   g.font = '700 34px ui-monospace, Menlo, Consolas, monospace'; g.textBaseline = 'middle'; g.fillStyle = '#b8ffb0';
   const kt = Math.round(ac.v * 1.94384), ft = Math.round(Math.max(0, ac.pos.y - EYE) * 3.28084 / 10) * 10;
   const hdg = String(Math.round(((ac.hdg / D2R) % 360 + 360) % 360)).padStart(3, '0');
-  g.fillText(`${String(kt).padStart(4)}KT M${(ac.mach || 0).toFixed(2)} ${String(ft).padStart(5)}FT ${hdg}° ${String(Math.round(ac.thr * 100)).padStart(3)}%`, 18, 50);
+  g.fillText(`${String(kt).padStart(4)}KT M${(ac.mach || 0).toFixed(2)} ${String(ft).padStart(5)}FT ${hdg}° ${String(Math.round(engineRpm())).padStart(3)}%`, 18, 50);
   if (ac.reheat) { g.fillStyle = '#ff8a1a'; g.fillText('RH', c.width - 60, 50); }
   hud.t.needsUpdate = true;
 }
@@ -597,10 +697,13 @@ function showMsg(text, secs) {
 }
 
 /* ================= aircraft ================= */
-const ac = { pos: new THREE.Vector3(), hdg: 0, pitch: 0, bank: 0, v: 0, thr: 0, spool: 0, reheat: false, onGround: true, crashed: 0, running: false, startT: 0 };
+const ac = { q: new THREE.Quaternion(), pos: new THREE.Vector3(), hdg: 0, pitch: 0, bank: 0, v: 0, thr: 0, spool: 0, reheat: false, onGround: true, crashed: 0, running: false, startT: 0 };
+const AX_F = new THREE.Vector3(0, 0, -1), AX_R = new THREE.Vector3(1, 0, 0), AX_U = new THREE.Vector3(0, 1, 0);
+const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _ax = new THREE.Vector3(), _qa = new THREE.Quaternion(), _eu = new THREE.Euler(0, 0, 0, 'YXZ');
+function groundQ() { _eu.set(ac.pitch, -ac.hdg, 0, 'YXZ'); ac.q.setFromEuler(_eu); }
 function resetAircraft(quick) {
   ac.pos.copy(qra.position).addScaledVector(RWY_DIR, -10); ac.pos.y = EYE; // parked inside the QRA shed
-  ac.hdg = RWY_HDG; ac.pitch = 0; ac.bank = 0; ac.v = 0; ac.thr = 0; ac.spool = 0; ac.reheat = false; ac.onGround = true; ac.crashed = 0; ac.mach = 0; ac.boomArmed = true;
+  ac.hdg = RWY_HDG; ac.pitch = 0; ac.bank = 0; groundQ(); ac.v = 0; ac.thr = 0; ac.spool = 0; ac.reheat = false; ac.onGround = true; ac.crashed = 0; ac.mach = 0; ac.boomArmed = true;
   $('thr').value = 0; syncRh();
   if (quick === true) readyInShed(); else scramble();
 }
@@ -623,17 +726,27 @@ function stepFlight(dt, pIn, rIn) {
   let acc = thrust - DRAG * dragRise(ac.v / atm.a) * atm.rho * ac.v * ac.v - G * Math.sin(ac.pitch);
   if (ac.onGround) {
     acc -= ac.thr < .02 && ac.v > 0 ? 3.0 : .25;
-    ac.bank += (0 - ac.bank) * Math.min(1, dt * 4);
+    ac.bank = 0;
     if (ac.v < 40) ac.hdg += rIn * 8 * D2R * dt * Math.min(1, ac.v / 8); // nosewheel steering
     if (ac.v > 68 && pIn > .1) ac.pitch = Math.min(12 * D2R, ac.pitch + pIn * 7 * D2R * dt);
     else ac.pitch = Math.max(0, ac.pitch - 4 * D2R * dt);
+    groundQ();
     if (ac.pitch > 5 * D2R && ac.v > 76) { ac.onGround = false; showMsg('', 0); }
   } else {
-    ac.pitch = clamp(ac.pitch + pIn * 20 * D2R * eff * dt, -50 * D2R, 50 * D2R);
-    if (ac.v < 72) ac.pitch -= (72 - ac.v) * .5 * D2R * dt; // gentle nose drop instead of a stall
-    const target = rIn * 70 * D2R;
-    ac.bank += clamp(target - ac.bank, -90 * D2R * dt, 90 * D2R * dt);
-    ac.hdg += G * Math.tan(ac.bank) / Math.max(ac.v, 60) * dt;
+    // Stick commands body rates, so full rolls, loops and inverted flight all work. No auto-levelling.
+    _qa.setFromAxisAngle(AX_F, rIn * 160 * D2R * eff * dt); ac.q.multiply(_qa);  // roll, up to 160°/s
+    _qa.setFromAxisAngle(AX_R, pIn * 20 * D2R * eff * dt); ac.q.multiply(_qa);   // pitch, up to 20°/s
+    _f.copy(AX_F).applyQuaternion(ac.q); _r.copy(AX_R).applyQuaternion(ac.q);
+    // lift turns the aircraft when banked, so a banked aircraft turns without needing rudder
+    _qa.setFromAxisAngle(AX_U, G * _r.y / Math.max(ac.v, 60) * dt); ac.q.premultiply(_qa);
+    if (ac.v < 72) { // gentle nose drop when slow, instead of a stall
+      _ax.crossVectors(_f, AX_U); if (_ax.lengthSq() > 1e-4) { _ax.normalize(); _qa.setFromAxisAngle(_ax, -(72 - ac.v) * .5 * D2R * dt); ac.q.premultiply(_qa); }
+    }
+    ac.q.normalize();
+    _f.copy(AX_F).applyQuaternion(ac.q); _r.copy(AX_R).applyQuaternion(ac.q); _u.copy(AX_U).applyQuaternion(ac.q);
+    ac.pitch = Math.asin(clamp(_f.y, -1, 1));
+    if (Math.abs(_f.y) < .999) ac.hdg = Math.atan2(_f.x, -_f.z);
+    ac.bank = Math.atan2(-_r.y, _u.y); // 0 wings level, ±180° inverted
   }
   ac.v = Math.max(0, ac.v + acc * dt);
   const mach = ac.v / atm.a;
@@ -648,14 +761,14 @@ function stepFlight(dt, pIn, rIn) {
     ac.pos.y = Math.min(21500, ac.pos.y + Math.sin(ac.pitch) * ac.v * dt);
     if (ac.pos.y <= EYE) {
       const vs = Math.sin(ac.pitch) * ac.v;
-      if (ac.pitch > -10 * D2R && vs > -9 && Math.abs(ac.bank) < 25 * D2R) { ac.onGround = true; ac.pos.y = EYE; ac.pitch = Math.max(0, ac.pitch); showMsg('Touchdown', 3); }
+      if (ac.pitch > -10 * D2R && vs > -9 && Math.abs(ac.bank) < 25 * D2R) { ac.onGround = true; ac.pos.y = EYE; ac.pitch = Math.max(0, ac.pitch); ac.bank = 0; groundQ(); showMsg('Touchdown', 3); }
       else { ac.crashed = 3; ac.v = 0; ac.pos.y = EYE; showMsg('Crashed!\nBack to the QRA shed…', 3); buzz(1, 300); }
     }
   }
 }
 const acQ = new THREE.Quaternion(), acE = new THREE.Euler(0, 0, 0, 'YXZ'), acM = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), rotM = new THREE.Matrix4();
 function applyAircraft() {
-  acE.set(ac.pitch, -ac.hdg, -ac.bank, 'YXZ'); acQ.setFromEuler(acE);
+  acQ.copy(ac.q);
   acM.compose(ac.pos, acQ, one).invert();
   cockpit.updateMatrixWorld(true);
   worldRoot.matrix.multiplyMatrices(cockpit.matrixWorld, acM); worldRoot.matrixWorldNeedsUpdate = true;
@@ -709,19 +822,25 @@ function audioStartup() { // (re)start the recorded start-up from where the sequ
   rec.startG.gain.value = 1; src.start(0, ac.startT); rec.startSrc = src;
 }
 function sonicBoom() {
-  showMsg('MACH 1\nSonic boom', 3); buzz(1, 450);
+  buzz(1, 450);
   if (!audio) return;
-  const ctx = audio.ctx, sr = ctx.sampleRate, n = Math.floor(sr * 2.6), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
+  const ctx = audio.ctx, sr = ctx.sampleRate, n = Math.floor(sr * 2.4), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
   let lp = 0, lp2 = 0;
   for (let i = 0; i < n; i++) {
     const t = i / sr; let v = 0;
-    for (const [t0, amp] of [[.04, 1], [.17, .85]]) { const u = (t - t0) / .1; if (u >= 0 && u < 1) v += amp * (1 - 2 * u); } // the double "crack": two N-waves
-    lp += ((Math.random() * 2 - 1) - lp) * .02; lp2 += (lp - lp2) * .05;                   // low rolling rumble
-    d[i] = .75 * v + 5 * lp2 * Math.exp(-Math.max(0, t - .15) / .7) * Math.min(1, t / .05);
+    for (const [t0, amp] of [[.02, 1], [.33, .9]]) { // "boom-boom": two deep thumps
+      const u = t - t0; if (u < 0) continue;
+      const env = Math.min(1, u / .006) * Math.exp(-u / .22);
+      const ph = 2 * Math.PI * (38 * u + 55 * .09 * (1 - Math.exp(-u / .09))); // pitch falls from ~93 Hz to ~38 Hz
+      v += amp * env * Math.sin(ph);
+    }
+    lp += ((Math.random() * 2 - 1) - lp) * .03; lp2 += (lp - lp2) * .04;
+    v += 6 * lp2 * Math.exp(-Math.max(0, t - .3) / .6) * Math.min(1, t / .05); // rumble afterwards
+    d[i] = Math.tanh(2.2 * v) * .95; // soft clipping adds harmonics so small speakers carry the thump
   }
   const src = ctx.createBufferSource(); src.buffer = b;
-  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800;
-  const g = ctx.createGain(); g.gain.value = 1.1; src.connect(f); f.connect(g); g.connect(audio.master); src.start();
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 600;
+  const g = ctx.createGain(); g.gain.value = 1.4; src.connect(f); f.connect(g); g.connect(audio.ctx.destination); src.start();
 }
 function reheatLight() {
   const rec = audio && audio.rec; if (!rec || !ac.running) return;
@@ -769,7 +888,8 @@ const STEPS = [
   'Sit normally, look straight along the nose\nCentre the stick, then press A',
   'Left canopy rail\nThumbstick: ←→ moves the wall, ↑↓ sets the height. Press A',
   'Right canopy rail\nThumbstick ←→ moves the right edge. Press A',
-  'Top of the instrument panel shroud\nThumbstick ↑↓ height, ←→ distance. Press A to fly'
+  'Top of the main flight panel (centre)\nThumbstick ↑↓ height, ←→ distance. Press A',
+  'Top of the instrument panels either side\nThumbstick ↑↓ sets the height. Press A to fly'
 ];
 function beginCal(full) { xr.cal = true; xr.step = 0; xr.fullCal = full; rails.visible = full; showMsg(STEPS[0]); }
 function readXR(dt, frame) {
@@ -790,7 +910,8 @@ function readXR(dt, frame) {
     const dz = v => Math.abs(v) < .2 ? 0 : v, m = .18 * dt;
     if (xr.step === 1) { cal.left = clamp(cal.left + dz(sx) * m, -1.5, -0.15); cal.sill = clamp(cal.sill - dz(sy) * m, -0.9, 0.1); }
     if (xr.step === 2) { cal.right = clamp(cal.right + dz(sx) * m, 0.15, 2); }
-    if (xr.step === 3) { cal.coam = clamp(cal.coam - dz(sy) * m, -0.6, 0.15); cal.front = clamp(cal.front - dz(sx) * m, -1.6, -0.35); }
+    if (xr.step === 3) { cal.coam = clamp(cal.coam - dz(sy) * m, -0.6, 0.15); cal.front = clamp(cal.front - dz(sx) * m, -1.6, -0.35); cal.side = Math.min(cal.side, cal.coam); }
+    if (xr.step === 4) { cal.side = clamp(cal.side - dz(sy) * m, -0.8, cal.coam); }
     if (xr.step > 0) { buildTub(); placePanels(); }
     if (aEdge) {
       if (xr.step === 0) {
@@ -887,7 +1008,7 @@ async function setupOffline() {
   if (!('serviceWorker' in navigator) || !('caches' in window)) return;
   try { await navigator.serviceWorker.register('sw.js'); } catch (e) { return; }
   const btn = $('dl'); btn.hidden = false;
-  const shell = ['./', 'index.html', 'sw.js', 'vendor/three.module.min.js', ...Object.values(REC_FILES)];
+  const shell = ['./', 'index.html', 'sw.js', 'vendor/three.module.min.js', ...Object.values(REC_FILES), 'models/lightning.bin'];
   const have = await caches.open('t5-imagery').then(c => c.keys()).then(k => k.length).catch(() => 0);
   if (have && imagery.ok && have >= imagery.files.length) btn.textContent = 'Saved for offline ✓';
   btn.onclick = async () => {
@@ -935,7 +1056,7 @@ renderer.setAnimationLoop((time, frame) => {
   renderer.render(scene, camera);
 });
 
-window.T5 = { ac, resetAircraft, toLocal, get audio() { return audio; } }; // handy for debugging from the console
+window.T5 = { ac, resetAircraft, toLocal, qra, get audio() { return audio; } }; // handy for debugging from the console
 /* ================= start ================= */
 checkXR();
 setTimeout(async () => {

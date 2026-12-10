@@ -28,7 +28,7 @@ self.addEventListener('fetch', e => {
     const hit = await cache.match(req, { ignoreSearch: true });
     if (hit) return hit;
     const r = await fetch(req);
-    if (r.ok && /\.(jpg|js|json|wav|mp3)$/.test(url.pathname)) cache.put(req, r.clone());
+    if (r.ok && /\.(jpg|js|json|wav|mp3|bin)$/.test(url.pathname)) cache.put(req, r.clone());
     return r;
   })());
 });

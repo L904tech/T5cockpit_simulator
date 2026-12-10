@@ -37,7 +37,7 @@ jobs:
         run: |
           mkdir -p site/imagery
           cp index.html sw.js site/
-          cp -r vendor audio site/
+          cp -r vendor audio models site/
           python tools/build_imagery.py site/imagery
           touch site/.nojekyll
 
