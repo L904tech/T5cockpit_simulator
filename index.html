@@ -282,9 +282,97 @@ const hangars = new THREE.Group();
 const QRA_GAP = 70; // metres of apron between the doors and the runway threshold
 const qra = new THREE.Group();
 qra.position.copy(RWY_DIR).multiplyScalar(-RWY_LEN / 2 - QRA_GAP); qra.rotation.y = -RWY_HDG; worldRoot.add(qra);
-const BAY = 18, WALL = .6, HH = 9, DEEP = 26, DOOR_H = 8.2;
-const doors = { t: 0, opening: false, leaves: [] };
+const BAY = 18, WALL = .5, EAVE = 7.8, APEX = 10.2, EXT_H = 10.8, DEEP = 26, DOOR_H = 7.6, DOOR_N = 8;
+const doors = { t: 0, opening: false, halves: [] };
+function layoutDoors(k) { // concertina doors: each bay splits in the middle and folds back to its jambs
+  const s = 1 - .9 * k, th = Math.acos(s), pw = BAY / 2 / DOOR_N;
+  for (const h of doors.halves) h.panels.forEach((m, i) => { m.position.x = h.jamb - h.dir * (i + .5) * pw * s; m.rotation.y = i % 2 ? th : -th; });
+}
 {
+  const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+  const tex = (c, rep) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; };
+  const ribBase = (() => { const [c, g] = cv(64, 4); for (let x = 0; x < 64; x++) { const v = 200 + 55 * Math.cos(x / 64 * Math.PI * 2) | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, 0, 1, 4); } return tex(c); })();
+  const rib = (col, ribs, emi) => { const t = ribBase.clone(); t.needsUpdate = true; t.repeat.set(ribs, 1); return new THREE.MeshLambertMaterial({ map: t, color: col, emissive: emi || 0, side: THREE.DoubleSide }); };
+  const plain = (col, emi) => new THREE.MeshLambertMaterial({ color: col, emissive: emi || 0, side: THREE.DoubleSide });
+  const box = (w, h, d, x, y, z, m, parent) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.renderOrder = 20; (parent || qra).add(b); return b; };
+  const quad = (pts, uvs, m) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); geo.setIndex(pts.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]); geo.computeVertexNormals(); const o = new THREE.Mesh(geo, m); o.renderOrder = 20; qra.add(o); return o; };
+  const L = -BAY / 2 - WALL, R = BAY * 1.5 + WALL * 2, W = R - L, cx = (L + R) / 2, B2 = BAY + WALL;
+  const GREEN = 0x3d4c37, OLIVE = 0x5f6c45, STEEL = 0x9ba1a3;
+  // outer shell: dark green ribbed cladding, flat roof, olive band over the doors
+  box(WALL, EXT_H, DEEP, L + WALL / 2, EXT_H / 2, DEEP / 2, rib(GREEN, DEEP / .3));
+  box(WALL, EXT_H, DEEP, R - WALL / 2, EXT_H / 2, DEEP / 2, rib(GREEN, DEEP / .3));
+  box(W, EXT_H, WALL, cx, EXT_H / 2, DEEP - WALL / 2, rib(GREEN, W / .3));
+  box(W + .6, .5, DEEP + .6, cx, EXT_H + .25, DEEP / 2, plain(0x4a5440));
+  box(W + .6, EXT_H - DOOR_H, .7, cx, (EXT_H + DOOR_H) / 2, -.05, rib(OLIVE, W / .12));
+  box(WALL * 2, DOOR_H, 1.2, BAY / 2 + WALL / 2, DOOR_H / 2, 0, plain(0x2f3a2b)); // pier between the two door openings
+  box(.12, 1.3, 12, R + .02, 4.8, DEEP / 2, plain(0xa9b8c0, 0x1e2629));            // ribbon window on the side wall
+  box(W + BAY * .2, .25, .4, cx, DOOR_H + .05, -.55, plain(0x2b2f2a));             // door track
+  // interior textures
+  const roofTex = (() => { const [c, g] = cv(256, 256); g.fillStyle = '#7a7d79'; g.fillRect(0, 0, 256, 256);
+    for (let x = 0; x < 256; x += 8) { g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(x, 0, 3, 256); }
+    g.fillStyle = '#ece8d6'; for (const [x, y] of [[10, 12], [138, 140]]) g.fillRect(x, y, 108, 104);
+    g.fillStyle = '#4d504d'; for (const y of [0, 128]) g.fillRect(0, y, 256, 6); for (const x of [0, 128]) g.fillRect(x, 0, 5, 256);
+    const t = tex(c); t.repeat.set(1, DEEP / 6); return t; })();
+  const roofM = new THREE.MeshBasicMaterial({ map: roofTex, side: THREE.DoubleSide });
+  const gateTex = (() => { const [c, g] = cv(512, 256); g.fillStyle = '#d3d1c8'; g.fillRect(0, 0, 512, 256);
+    g.strokeStyle = '#8b8d88'; g.lineWidth = 2;
+    for (let k = -256; k < 512; k += 22) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 256, 256); g.stroke(); g.beginPath(); g.moveTo(k + 256, 0); g.lineTo(k, 256); g.stroke(); }
+    g.fillStyle = '#9a9c96'; for (let x = 0; x <= 512; x += 64) g.fillRect(x - 3, 0, 6, 256); g.fillRect(0, 0, 512, 8); g.fillRect(0, 248, 512, 8);
+    return tex(c); })();
+  const gateM = new THREE.MeshLambertMaterial({ map: gateTex, emissive: 0x2e2d29, side: THREE.DoubleSide });
+  const lining = rib(0xcfd0c9, DEEP / .25, 0x34332f), steel = plain(STEEL, 0x1f2122), lampM = new THREE.MeshBasicMaterial({ color: 0xfff6dc });
+  box(.08, EAVE, DEEP - WALL, L + WALL + .05, EAVE / 2, DEEP / 2 - WALL / 2, lining);
+  box(.08, EAVE, DEEP - WALL, R - WALL - .05, EAVE / 2, DEEP / 2 - WALL / 2, lining);
+  box(W - WALL * 2, EAVE, .08, cx, EAVE / 2, DEEP - WALL - .05, rib(0xcfd0c9, W / .25, 0x34332f));
+  const slope = Math.atan2(APEX - EAVE, BAY / 2), rafter = Math.hypot(APEX - EAVE, BAY / 2), zb = DEEP - WALL - .1;
+  for (const bx of [0, B2]) {
+    quad([[bx - BAY / 2, EAVE, zb], [bx + BAY / 2, EAVE, zb], [bx, APEX, zb]], [0, 0, 1, 0, .5, 1], plain(0xc4c5be, 0x2a2a27)); // back gable
+    const gate = new THREE.Mesh(new THREE.PlaneGeometry(BAY * .62, 6.2), gateM); gate.position.set(bx, 3.1, zb - .08); gate.renderOrder = 20; qra.add(gate); // lattice gates
+    box(BAY * .62 + .6, .5, .3, bx, 6.45, zb - .1, steel);
+    for (const s of [-1, 1]) {
+      quad([[bx + s * BAY / 2, EAVE, 0], [bx, APEX, 0], [bx, APEX, DEEP], [bx + s * BAY / 2, EAVE, DEEP]], [0, 0, 1, 0, 1, 1, 0, 1], roofM); // pitched ceiling with rooflights
+      for (let z = 1.5; z < DEEP; z += 5) {
+        const r = box(rafter, .4, .22, bx + s * BAY / 4, (EAVE + APEX) / 2 - .25, z, steel); r.rotation.z = -s * slope;   // portal frame rafter
+        box(.32, EAVE, .32, bx + s * (BAY / 2 - .25), EAVE / 2, z, steel);                                              // column
+      }
+      for (let z = 4; z < DEEP - 2; z += 6) box(1.4, .12, .35, bx + s * 4.5, EAVE + .2, z, lampM);                   // hanging lights
+    }
+    // floor lines
+    for (const lx of [0, -5, 5]) {
+      const ln = groundMesh(new THREE.MeshBasicMaterial({ color: 0xf2f1ea }), 11); worldRoot.remove(ln); qra.add(ln);
+      ln.position.set(bx + lx, .03, DEEP / 2 - 1); ln.scale.set(.18, DEEP - 4, 1); ln.rotation.x = -Math.PI / 2;
+    }
+  }
+  // DANGER AIRCRAFT ARMED A-board by our nose
+  {
+    const [c, g] = cv(256, 160); g.fillStyle = '#f07a1c'; g.fillRect(0, 0, 256, 160); g.strokeStyle = '#7a1e0e'; g.lineWidth = 8; g.strokeRect(6, 6, 244, 148);
+    g.fillStyle = '#1b1b1b'; g.font = '800 34px system-ui, sans-serif'; g.textAlign = 'center'; ['DANGER', 'AIRCRAFT', 'ARMED'].forEach((t, i) => g.fillText(t, 128, 50 + i * 40));
+    const sm = new THREE.MeshLambertMaterial({ map: tex(c), side: THREE.DoubleSide });
+    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(.9, .6), sm); p.position.set(5.5, .3, 1.8 + s * .1); p.rotation.set(s * .28, s > 0 ? Math.PI : 0, 0); p.renderOrder = 20; qra.add(p); }
+  }
+  // concertina doors: two halves per bay, each folding back to its own side
+  const doorM = rib(GREEN, BAY / 2 / DOOR_N / .3, 0x10140e);
+  for (const bx of [0, B2]) for (const dir of [-1, 1]) {
+    const h = { jamb: bx + dir * BAY / 2, dir, panels: [] };
+    for (let i = 0; i < DOOR_N; i++) h.panels.push(box(BAY / 2 / DOOR_N, DOOR_H - .1, .08, 0, DOOR_H / 2, -.3, doorM));
+    doors.halves.push(h);
+  }
+  layoutDoors(0);
+  // pale concrete hangar floor
+  const floor = groundMesh(new THREE.MeshBasicMaterial({ color: 0xbab7ae }), 10);
+  floor.position.set(cx, .02, DEEP / 2); floor.scale.set(W, DEEP, 1); floor.rotation.x = -Math.PI / 2; worldRoot.remove(floor); qra.add(floor);
+  const apronTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 512; const g = c.getContext('2d'), r = rng(21);
+    g.fillStyle = '#9a978f'; g.fillRect(0, 0, 256, 512);
+    for (let i = 0; i < 900; i++) { const v = 135 + r() * 30 | 0; g.fillStyle = `rgb(${v},${v - 1},${v - 4})`; g.fillRect(r() * 256, r() * 512, 2 + r() * 5, 2 + r() * 5); }
+    g.strokeStyle = 'rgba(70,70,66,.6)'; g.lineWidth = 1; for (let y = 0; y < 512; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke(); }
+    for (let x = 0; x < 256; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 512); g.stroke(); }
+    g.fillStyle = '#e8c21e'; g.fillRect(126, 0, 5, 512);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; })();
+  const apron = groundMesh(new THREE.MeshBasicMaterial({ map: apronTex }), 10);
+  apron.position.set(0, .02, -(QRA_GAP + 6) / 2 + 2); apron.scale.set(26, QRA_GAP + 6, 1); apron.rotation.x = -Math.PI / 2; worldRoot.remove(apron); qra.add(apron);
+  qra.add(makeLightning(B2, 10.5));
+}
+function oldQraUnused() {
   const wallM = new THREE.MeshLambertMaterial({ color: 0x737a68, side: THREE.DoubleSide });
   const roofM = new THREE.MeshLambertMaterial({ color: 0x4b504a, side: THREE.DoubleSide });
   const innerM = new THREE.MeshLambertMaterial({ color: 0xb9bcb2, side: THREE.DoubleSide });
@@ -360,12 +448,12 @@ function updateDoors(dt) {
   const before = doors.t;
   doors.t = Math.min(1, doors.t + dt / 7);
   const k = doors.t * doors.t * (3 - 2 * doors.t);
-  for (const l of doors.leaves) l.m.position.x = l.x0 + l.d * k;
+  layoutDoors(k);
   if (before < 1 && doors.t >= 1) { doors.opening = false; showMsg('Doors open\nThrottle up, taxi out and roll straight onto runway 03', 8); }
 }
 function scramble() {
   doors.t = 0; doors.opening = true;
-  for (const l of doors.leaves) l.m.position.x = l.x0;
+  layoutDoors(0);
   showMsg('SCRAMBLE!\nQRA doors opening…', 8);
 }
 
@@ -394,8 +482,8 @@ function cirrusTex(seed, n, stretch) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; return t;
 }
 const clouds = [
-  { alt: 9200, tile: 16000, mat: new THREE.MeshBasicMaterial({ map: cirrusTex(41, 16, 4), transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide }) },
-  { alt: 11000, tile: 26000, mat: new THREE.MeshBasicMaterial({ map: cirrusTex(77, 9, 7), transparent: true, opacity: .7, depthWrite: false, side: THREE.DoubleSide }) }
+  { alt: 18000, tile: 20000, mat: new THREE.MeshBasicMaterial({ map: cirrusTex(41, 16, 4), transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide }) },
+  { alt: 18600, tile: 30000, mat: new THREE.MeshBasicMaterial({ map: cirrusTex(77, 9, 7), transparent: true, opacity: .7, depthWrite: false, side: THREE.DoubleSide }) }
 ];
 const CLOUD_SIZE = 320000;
 for (const cl of clouds) {
@@ -526,7 +614,7 @@ function stepFlight(dt, pIn, rIn) {
   ac.pos.z -= Math.cos(ac.hdg) * cp * ac.v * dt;
   if (ac.onGround) ac.pos.y = EYE;
   else {
-    ac.pos.y = Math.min(15000, ac.pos.y + Math.sin(ac.pitch) * ac.v * dt);
+    ac.pos.y = Math.min(21500, ac.pos.y + Math.sin(ac.pitch) * ac.v * dt);
     if (ac.pos.y <= EYE) {
       const vs = Math.sin(ac.pitch) * ac.v;
       if (ac.pitch > -10 * D2R && vs > -9 && Math.abs(ac.bank) < 25 * D2R) { ac.onGround = true; ac.pos.y = EYE; ac.pitch = Math.max(0, ac.pitch); showMsg('Touchdown', 3); }
