@@ -55,8 +55,8 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="rh" aria-pressed="false">Reheat</button>
     <button class="btn" id="reset">Restart scramble</button>
   </div>
-  <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout, and holding <b>B</b> re-runs the cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, R for reheat, H for the readout.</p>
-  <p class="attr">Version 10 Dec 19:50</p>
+  <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, R for reheat, H for the readout.</p>
+  <p class="attr">Version 10 Dec 20:12</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -904,8 +904,9 @@ function readXR(dt, frame) {
   const sx = ax.length > 3 ? ax[2] : (ax[0] || 0), sy = ax.length > 3 ? ax[3] : (ax[1] || 0);
   const pose = frame && ref ? frame.getPose(src.gripSpace, ref) : null;
   if (pose) { const o = pose.transform.orientation; gripQ.set(o.x, o.y, o.z, o.w); }
-  // hold B to re-run the full cockpit setup
-  if (pressed(5)) { xr.bHold += dt; if (xr.bHold > 1.5 && !xr.cal) { beginCal(true); xr.bHold = -99; } } else xr.bHold = 0;
+  // press B: back to the start (re-centre the stick, then a fresh scramble); hold B: re-run the full cockpit setup
+  if (pressed(5)) { xr.bHold += dt; if (xr.bHold > 1.5 && !xr.cal) { beginCal(true); xr.bHold = -99; } }
+  else { if (xr.bHold > 0 && xr.bHold < 1 && !xr.cal) { buzz(.4, 40); beginCal(false); } xr.bHold = 0; }
   if (xr.cal) {
     const dz = v => Math.abs(v) < .2 ? 0 : v, m = .18 * dt;
     if (xr.step === 1) { cal.left = clamp(cal.left + dz(sx) * m, -1.5, -0.15); cal.sill = clamp(cal.sill - dz(sy) * m, -0.9, 0.1); }
