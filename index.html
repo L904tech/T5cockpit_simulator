@@ -577,11 +577,11 @@ placePanels();
 function drawHud() {
   const { g, c } = hud; g.clearRect(0, 0, c.width, c.height);
   g.fillStyle = 'rgba(10,12,12,.55)'; g.beginPath(); g.roundRect(2, 2, c.width - 4, c.height - 4, 18); g.fill();
-  g.font = '700 40px ui-monospace, Menlo, Consolas, monospace'; g.textBaseline = 'middle'; g.fillStyle = '#b8ffb0';
+  g.font = '700 34px ui-monospace, Menlo, Consolas, monospace'; g.textBaseline = 'middle'; g.fillStyle = '#b8ffb0';
   const kt = Math.round(ac.v * 1.94384), ft = Math.round(Math.max(0, ac.pos.y - EYE) * 3.28084 / 10) * 10;
   const hdg = String(Math.round(((ac.hdg / D2R) % 360 + 360) % 360)).padStart(3, '0');
-  g.fillText(`${String(kt).padStart(3)}KT  ${String(ft).padStart(5)}FT  ${hdg}°  ${String(Math.round(ac.thr * 100)).padStart(3)}%`, 22, 50);
-  if (ac.reheat) { g.fillStyle = '#ff8a1a'; g.fillText('RH', c.width - 78, 50); }
+  g.fillText(`${String(kt).padStart(4)}KT M${(ac.mach || 0).toFixed(2)} ${String(ft).padStart(5)}FT ${hdg}° ${String(Math.round(ac.thr * 100)).padStart(3)}%`, 18, 50);
+  if (ac.reheat) { g.fillStyle = '#ff8a1a'; g.fillText('RH', c.width - 60, 50); }
   hud.t.needsUpdate = true;
 }
 function showMsg(text, secs) {
@@ -600,20 +600,27 @@ function showMsg(text, secs) {
 const ac = { pos: new THREE.Vector3(), hdg: 0, pitch: 0, bank: 0, v: 0, thr: 0, spool: 0, reheat: false, onGround: true, crashed: 0, running: false, startT: 0 };
 function resetAircraft(quick) {
   ac.pos.copy(qra.position).addScaledVector(RWY_DIR, -10); ac.pos.y = EYE; // parked inside the QRA shed
-  ac.hdg = RWY_HDG; ac.pitch = 0; ac.bank = 0; ac.v = 0; ac.thr = 0; ac.spool = 0; ac.reheat = false; ac.onGround = true; ac.crashed = 0;
+  ac.hdg = RWY_HDG; ac.pitch = 0; ac.bank = 0; ac.v = 0; ac.thr = 0; ac.spool = 0; ac.reheat = false; ac.onGround = true; ac.crashed = 0; ac.mach = 0; ac.boomArmed = true;
   $('thr').value = 0; syncRh();
   if (quick === true) readyInShed(); else scramble();
 }
 resetAircraft();
 const G = 9.81, DRAG = 1.3e-4;
+// Simple atmosphere and transonic drag, tuned to the Lightning: about Mach 0.9 flat out at low level,
+// dry power stalls just below Mach 1 (reheat punches through), and about Mach 2.3 with reheat around 40,000 ft.
+const R11 = Math.exp(-11000 / 8500);
+const DRAG_M = [[0, 1], [.85, 1], [1.05, 1.6], [1.3, 1.25], [2.0, .62], [2.27, .5], [2.4, .9], [2.6, 2.5]];
+function dragRise(M) { for (let i = 1; i < DRAG_M.length; i++) if (M < DRAG_M[i][0]) { const [m0, f0] = DRAG_M[i - 1], [m1, f1] = DRAG_M[i]; return f0 + (f1 - f0) * (M - m0) / (m1 - m0); } return DRAG_M[DRAG_M.length - 1][1]; }
+function atmos(h) { const rho = Math.exp(-h / 8500); return { rho, a: Math.max(295, 340 - .0041 * h), lapse: Math.pow(rho, .35) * Math.pow(Math.min(1, rho / R11), .7) }; }
 function stepFlight(dt, pIn, rIn) {
   if (ac.crashed > 0) { ac.crashed -= dt; if (ac.crashed <= 0) resetAircraft(true); return; }
   if (!ac.running) { ac.thr = 0; ac.reheat = false; syncRh(); }
   ac.spool += (ac.thr - ac.spool) * Math.min(1, dt / 1.4);
   if (doors.t < 1 || !ac.running) { ac.v = 0; return; } // brakes on until the doors are open and both engines are running
-  const thrust = ac.spool * 8.5 + (ac.reheat ? 6.5 * Math.max(.4, ac.spool) : 0);
+  const atm = atmos(Math.max(0, ac.pos.y - EYE));
+  const thrust = (ac.spool * 8.5 + (ac.reheat ? 7.5 * Math.max(.4, ac.spool) : 0)) * atm.lapse;
   const eff = clamp((ac.v - 40) / 50, 0, 1);
-  let acc = thrust - DRAG * ac.v * ac.v - G * Math.sin(ac.pitch);
+  let acc = thrust - DRAG * dragRise(ac.v / atm.a) * atm.rho * ac.v * ac.v - G * Math.sin(ac.pitch);
   if (ac.onGround) {
     acc -= ac.thr < .02 && ac.v > 0 ? 3.0 : .25;
     ac.bank += (0 - ac.bank) * Math.min(1, dt * 4);
@@ -629,6 +636,10 @@ function stepFlight(dt, pIn, rIn) {
     ac.hdg += G * Math.tan(ac.bank) / Math.max(ac.v, 60) * dt;
   }
   ac.v = Math.max(0, ac.v + acc * dt);
+  const mach = ac.v / atm.a;
+  if (mach >= 1 && (ac.mach || 0) < 1 && ac.boomArmed !== false) { ac.boomArmed = false; sonicBoom(); }
+  if (mach < .97) ac.boomArmed = true;
+  ac.mach = mach;
   const cp = Math.cos(ac.pitch);
   ac.pos.x += Math.sin(ac.hdg) * cp * ac.v * dt;
   ac.pos.z -= Math.cos(ac.hdg) * cp * ac.v * dt;
@@ -696,6 +707,21 @@ function audioStartup() { // (re)start the recorded start-up from where the sequ
   if (ac.startT >= rec.buf.startup.duration - .5) return;
   const src = audio.ctx.createBufferSource(); src.buffer = rec.buf.startup; src.connect(rec.startG);
   rec.startG.gain.value = 1; src.start(0, ac.startT); rec.startSrc = src;
+}
+function sonicBoom() {
+  showMsg('MACH 1\nSonic boom', 3); buzz(1, 450);
+  if (!audio) return;
+  const ctx = audio.ctx, sr = ctx.sampleRate, n = Math.floor(sr * 2.6), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
+  let lp = 0, lp2 = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr; let v = 0;
+    for (const [t0, amp] of [[.04, 1], [.17, .85]]) { const u = (t - t0) / .1; if (u >= 0 && u < 1) v += amp * (1 - 2 * u); } // the double "crack": two N-waves
+    lp += ((Math.random() * 2 - 1) - lp) * .02; lp2 += (lp - lp2) * .05;                   // low rolling rumble
+    d[i] = .75 * v + 5 * lp2 * Math.exp(-Math.max(0, t - .15) / .7) * Math.min(1, t / .05);
+  }
+  const src = ctx.createBufferSource(); src.buffer = b;
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800;
+  const g = ctx.createGain(); g.gain.value = 1.1; src.connect(f); f.connect(g); g.connect(audio.master); src.start();
 }
 function reheatLight() {
   const rec = audio && audio.rec; if (!rec || !ac.running) return;
