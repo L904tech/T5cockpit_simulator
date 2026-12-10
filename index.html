@@ -452,9 +452,10 @@ function updateDoors(dt) {
   if (before < 1 && doors.t >= 1) doors.opening = false;
 }
 // engine start, timed to the recorded start-up sequence
-const START_LEN = 60;
-const START_STEPS = [[0, 'SCRAMBLE!\nFuel pumps on, QRA doors opening'], [3, 'Starting No.1 engine'], [9, 'No.1 engine running at 20%'],
-  [20, 'Starting No.2 engine'], [45, 'No.2 engine up to speed'], [START_LEN, 'Both engines good\nThrottle up, taxi out and roll onto runway 03']];
+const START_LEN = 64;
+const START_STEPS = [[0, 'SCRAMBLE!\nQRA doors opening'], [2, 'Fuel pumps on'], [12, 'Air pump on'], [15, 'Starting No.1 engine'],
+  [20, 'No.1 engine lit, spooling up'], [32, 'Starting No.2 engine'], [38, 'No.2 engine lit, spooling up'],
+  [START_LEN, 'Both engines at 20%\nThrottle up, taxi out and roll onto runway 03']];
 function updateStart(dt) {
   if (ac.running) { ac.startT += dt; return; }
   const before = ac.startT; ac.startT += dt;
@@ -670,7 +671,7 @@ function initAudio() {
   } catch (e) { audio = null; }
 }
 // Recorded engine sound (audio/ folder). Without it, the synthesized sound above is used.
-const REC_FILES = { startup: 'audio/startup.mp3', idle: 'audio/idle.wav', mid: 'audio/mid.wav', full: 'audio/full.wav', reheat: 'audio/reheat.wav', light: 'audio/light.mp3' };
+const REC_FILES = { startup: 'audio/startup2.mp3', idle: 'audio/idle2.wav', mid: 'audio/mid.wav', full: 'audio/full.wav', reheat: 'audio/reheat.wav', light: 'audio/light.mp3' };
 async function loadRecordings() {
   const ctx = audio.ctx, buf = {};
   try {
