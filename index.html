@@ -621,7 +621,7 @@ function stepFlight(dt, pIn, rIn) {
     else ac.pitch = Math.max(0, ac.pitch - 4 * D2R * dt);
     if (ac.pitch > 5 * D2R && ac.v > 76) { ac.onGround = false; showMsg('', 0); }
   } else {
-    ac.pitch = clamp(ac.pitch + pIn * 26 * D2R * eff * dt, -50 * D2R, 50 * D2R);
+    ac.pitch = clamp(ac.pitch + pIn * 20 * D2R * eff * dt, -50 * D2R, 50 * D2R);
     if (ac.v < 72) ac.pitch -= (72 - ac.v) * .5 * D2R * dt; // gentle nose drop instead of a stall
     const target = rIn * 70 * D2R;
     ac.bank += clamp(target - ac.bank, -90 * D2R * dt, 90 * D2R * dt);
@@ -736,7 +736,8 @@ function pickSource(session) {
   for (const s of session.inputSources) if (s.gamepad && s.gripSpace) { if (s.handedness === 'right') return s; best = best || s; }
   return best;
 }
-const shape = v => { const a = Math.abs(v) < .06 ? 0 : (Math.abs(v) - .06) / .94; return Math.sign(v) * clamp(a, 0, 1) * (.45 + .55 * clamp(a, 0, 1)); };
+const shape = v => { const a = clamp(Math.abs(v) < .1 ? 0 : (Math.abs(v) - .1) / .9, 0, 1); return Math.sign(v) * (.25 * a + .75 * a * a * a); };
+const stick = { p: 0, r: 0 }; // smoothed stick position
 const STEPS = [
   'Sit normally, look straight along the nose\nCentre the stick, then press A',
   'Left canopy rail\nThumbstick: ←→ moves the wall, ↑↓ sets the height. Press A',
@@ -786,9 +787,11 @@ function readXR(dt, frame) {
   if (Math.abs(sy) > .15) ac.thr = clamp(ac.thr - Math.sign(sy) * (Math.abs(sy) - .15) / .85 * .55 * dt, 0, 1);
   if (xr.neutralUp && pose) {
     const u = tmpV.copy(xr.neutralUp).applyQuaternion(gripQ);
-    const SENS = Math.sin(18 * D2R);
-    out.p = shape(clamp(-u.dot(xr.fwd) / SENS, -1, 1));
-    out.r = shape(clamp(u.dot(xr.right) / SENS, -1, 1));
+    const SENS = Math.sin(28 * D2R); // full deflection at about 28° of tilt
+    const k = 1 - Math.exp(-dt / .18);  // smooth out hand tremor and tracking jitter
+    stick.p += (shape(clamp(-u.dot(xr.fwd) / SENS, -1, 1)) - stick.p) * k;
+    stick.r += (shape(clamp(u.dot(xr.right) / SENS, -1, 1)) - stick.r) * k;
+    out.p = stick.p; out.r = stick.r;
   }
   return out;
 }
