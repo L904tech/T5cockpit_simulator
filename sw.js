@@ -17,7 +17,7 @@ self.addEventListener('fetch', e => {
     const cache = await caches.open(CACHE);
     if (fresh) {
       try {
-        const r = await fetch(req);
+        const r = await fetch(req, { cache: 'no-cache' }); // always check for a newer version when online
         if (r.ok) cache.put(req, r.clone());
         return r;
       } catch (err) {
