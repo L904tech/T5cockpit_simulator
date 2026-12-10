@@ -143,7 +143,6 @@ function buildTub() {
   const P = [left, sill, back, left, sill, front, right, sill, back, right, sill, front, left, sill, back, right, sill, back];
   for (let i = 1; i < prof.length; i++) P.push(prof[i - 1][0], prof[i - 1][1], front, prof[i][0], prof[i][1], front);
   rails.geometry.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  buildSpars();
 }
 buildTub();
 function setMaskMode(xr) { maskMat.colorWrite = !xr; maskMat.needsUpdate = true; }
@@ -666,7 +665,7 @@ const msg = panel(1024, 300, .62, .182);
 let hudOn = store.get('t5-hud', true), msgText = '', msgUntil = 0;
 function placePanels() {
   hud.m.position.set(0, cal.side - .05, cal.front + .08); // sits on the instrument panel, below the windscreen
-  msg.m.position.set(0, cal.coam + .25, cal.front - .25);
+  msg.m.position.set(0, cal.side - .05 - .0525 / 2 - .182 / 2 - .015, cal.front + .09); // messages just below the speed readout
 }
 placePanels();
 function engineRpm() { // both engines: climbs to 20% during the start, then 20–100% with the throttle
