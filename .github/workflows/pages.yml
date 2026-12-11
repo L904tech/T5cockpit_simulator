@@ -39,6 +39,10 @@ jobs:
           cp index.html sw.js manifest.webmanifest site/
           cp -r vendor audio models icons site/
           python tools/build_imagery.py site/imagery
+          # LPG logo and banner photo for the welcome screen, fetched from the LPG website at build time
+          mkdir -p site/lpg
+          curl -fsSL -A "Mozilla/5.0 (T5cockpit_Simulator build)" -o site/lpg/logo.svg https://lightningpreservationgroup.co.uk/wp-content/themes/lightnings/assets/images/header-logo.svg || echo "LPG logo download failed"
+          curl -fsSL -A "Mozilla/5.0 (T5cockpit_Simulator build)" -o site/lpg/banner.jpg https://lightningpreservationgroup.co.uk/wp-content/uploads/2026/07/168-DSC_2315-edited-1030x579.jpg || echo "LPG banner download failed"
           touch site/.nojekyll
 
       - uses: actions/configure-pages@v5

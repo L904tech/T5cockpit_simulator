@@ -27,6 +27,11 @@ If the headset shows an old version, add ?v=NNNN to the address.
 - Wheel brakes on the side (grip) trigger, progressive, red B on readout; no auto-brake at idle. Desktop: Space.
 - Original brass fanfare on touchdown after 20 s+ airborne.
 
+## Added 11 Dec evening
+- LPG welcome screen on every visit (Start simulator / Visit the LPG website, donation link). Logo and banner photo are
+  downloaded from lightningpreservationgroup.co.uk by the build into site/lpg/ (not stored in the repo).
+- A VR-only Quest 2 version lives in L904tech/T5cockpit_simulatorQ2 (see its PROJECT_NOTES.md).
+
 ## Removed at owner's request
 - Canopy frame spars (code still present in buildSpars(), not called).
 
