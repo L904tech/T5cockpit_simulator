@@ -46,7 +46,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
 .splash{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:#0d1622 url('lpg/banner.jpg') center/cover no-repeat}
 .splash::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,14,22,.55),rgba(8,14,22,.88))}
 .splash .card{position:relative;width:min(560px,100%);text-align:center;background:rgba(13,19,26,.78);border:1px solid var(--line);border-radius:18px;padding:28px 24px 24px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-.splash .logo{display:block;margin:0 auto 16px;max-width:min(320px,80%);max-height:120px}
+.splash .logo{display:block;margin:0 auto 16px;width:min(200px,45vw);height:auto;filter:drop-shadow(0 4px 14px rgba(0,0,0,.55))}
 .splash h2{margin:0 0 10px;font-size:clamp(22px,4.5vw,30px);line-height:1.15;font-weight:800}
 .splash p{margin:0 0 20px;color:var(--mute);font-size:16px}
 .splash p a{color:var(--ink)}
@@ -57,7 +57,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
 </style>
 <section class="splash" id="splash" role="dialog" aria-labelledby="splashTitle">
   <div class="card">
-    <img class="logo" src="lpg/logo.svg" alt="Lightning Preservation Group" onerror="this.remove()">
+    <img class="logo" src="lpg/roundel.png" alt="Lightning Preservation Group" width="200" height="200">
     <h2 id="splashTitle">Welcome to the LPG Lightning Experience</h2>
     <p>Please consider making a donation to the LPG on our website at <a href="https://lightningpreservationgroup.co.uk/donations/" target="_blank" rel="noopener">www.lightningpreservationgroup.co.uk</a>.</p>
     <div class="row">
@@ -81,7 +81,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
-  <p class="attr">Version 11 Dec 20:15 (LPG welcome)</p>
+  <p class="attr">Version 11 Dec 20:20 (LPG roundel)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
