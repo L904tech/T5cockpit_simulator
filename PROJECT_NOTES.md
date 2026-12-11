@@ -1,4 +1,4 @@
-# Project notes (status as of 10 Dec 2026)
+# Project notes (status as of 11 Dec 2026)
 
 Live: https://l904tech.github.io/T5cockpit_simulator/ (published by GitHub Actions on every push to main).
 The version label in the bottom panel ("Version 10 Dec 21:30") shows which build is loaded; bump it with each change.
@@ -18,10 +18,21 @@ If the headset shows an old version, add ?v=NNNN to the address.
 - Cirrus at ~59,000 and ~61,000 ft. Real Sentinel-2 imagery built by the workflow (tools/build_imagery.py).
 - Offline: "Download for offline" caches everything on the headset. Installable manifest + icons added.
 
+## Added 11 Dec
+- Waits silently in the shed (doors shut, no sound, beacons off) until A is pressed; B returns there. Desktop: Scramble button / Enter.
+- Start-up trimmed: air pump 3 s after A, both engines at 20% at 55 s (audio/startup3.mp3).
+- Controller drop-outs: last stick held 2 s then eased to centre; small yellow C on the readout; faint keep-alive vibration every 10 s.
+- Amber beacons flash above our bay's doors (outside only) while on the ground near the shed.
+- Airfield lighting: edge, centreline, threshold/end bars, approach lights with cross bars, working PAPI (3°).
+- Wheel brakes on the side (grip) trigger, progressive, red B on readout; no auto-brake at idle. Desktop: Space.
+- Original brass fanfare on touchdown after 20 s+ airborne.
+
 ## Removed at owner's request
 - Canopy frame spars (code still present in buildSpars(), not called).
 
 ## Open ideas / next steps
+- Higher-resolution ground (parked by owner): z14 everywhere would be ~200 MB download and needs near-only loading
+  (~250–300 MB GPU); Sentinel-2 is 10 m native so gain is modest. Real detail needs licensed aerial imagery.
 - Quest Browser has no PWA install button. Option: package as APK with Meta's Bubblewrap
   (@meta-quest/bubblewrap-cli) on GitHub Actions; needs developer mode + Digital Asset Links at the origin root
   (a L904tech.github.io repo, or the NAS).
