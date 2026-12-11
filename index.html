@@ -59,7 +59,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Restart scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, R for reheat, H for the readout.</p>
-  <p class="attr">Version 11 Dec 12:40</p>
+  <p class="attr">Version 11 Dec 12:45</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -459,7 +459,7 @@ function layoutDoors(k) { // concertina doors: each bay splits in the middle and
   const glowTex = (() => { const [c, g] = cv(128, 128); const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(.18, 'rgba(255,190,60,.9)'); gr.addColorStop(.5, 'rgba(255,140,20,.25)'); gr.addColorStop(1, 'rgba(255,120,0,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return tex(c); })();
-  for (const [bx, z] of [[-BAY / 2 + 1.6, -.55], [BAY / 2 - 1.6, -.55], [-BAY / 2 + 1.6, .6], [BAY / 2 - 1.6, .6]]) { // outside, and inside where the pilot can see them
+  for (const [bx, z] of [[-BAY / 2 + 1.6, -.55], [BAY / 2 - 1.6, -.55]]) { // outside the shed, above our bay's doors
     const out = z < 0 ? -1 : 1, y = z < 0 ? DOOR_H + .9 : DOOR_H - .1;
     box(.5, .3, .35, bx, y - .3, z, plain(0x2a2a2a));
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(.22, 16, 10), new THREE.MeshBasicMaterial({ color: 0x553300 }));
