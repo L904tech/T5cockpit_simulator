@@ -56,10 +56,10 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
   <div class="row" style="margin-top:8px">
     <label class="thr">Throttle <input type="range" id="thr" min="0" max="100" value="0" aria-label="Throttle"></label>
     <button class="btn" id="rh" aria-pressed="false">Reheat</button>
-    <button class="btn" id="reset">Restart scramble</button>
+    <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, R for reheat, H for the readout.</p>
-  <p class="attr">Version 11 Dec 12:45</p>
+  <p class="attr">Version 11 Dec 12:50</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -470,7 +470,7 @@ function layoutDoors(k) { // concertina doors: each bay splits in the middle and
   }
 }
 function updateBeacons(t) {
-  const near = Math.hypot(ac.pos.x - qra.position.x, ac.pos.z - qra.position.z) < 800 && ac.onGround;
+  const near = !ac.standby && Math.hypot(ac.pos.x - qra.position.x, ac.pos.z - qra.position.z) < 800 && ac.onGround;
   const on = near && (t % 1) < .5; // flashes once a second while you're on the ground near the shed
   for (const b of beacons) { b.lamp.material.color.setHex(on ? 0xffd27a : 0x553300); b.glow.visible = on; }
 }
@@ -624,12 +624,14 @@ const START_STEPS = [[0, 'SCRAMBLE!\nFuel pumps on, QRA doors opening'], [3, 'Ai
   [11, 'No.1 engine lit, spooling up'], [23, 'Starting No.2 engine'], [29, 'No.2 engine lit, spooling up'],
   [START_LEN, 'Both engines at 20%\nThrottle up, taxi out and roll onto runway 03']];
 function updateStart(dt) {
+  if (ac.standby) return;
   if (ac.running) { ac.startT += dt; return; }
   const before = ac.startT; ac.startT += dt;
   for (const [t, m] of START_STEPS) if (before < t && ac.startT >= t || (t === 0 && before === 0)) showMsg(m, t === START_LEN ? 8 : 30);
   if (ac.startT >= START_LEN) { ac.running = true; buzz(.4, 60); }
 }
 function scramble() {
+  ac.standby = false;
   doors.t = 0; doors.opening = true;
   layoutDoors(0);
   ac.running = false; ac.startT = 0;
@@ -637,6 +639,7 @@ function scramble() {
   audioStartup();
 }
 function readyInShed() { // after a crash: back in the shed, doors open, engines already running
+  ac.standby = false;
   doors.t = 1; doors.opening = false; layoutDoors(1);
   ac.running = true; ac.startT = START_LEN + 10;
   showMsg('Back in the QRA shed\nEngines running, doors open', 5);
@@ -778,9 +781,15 @@ function resetAircraft(quick) {
   ac.pos.copy(qra.position).addScaledVector(RWY_DIR, -10); ac.pos.y = EYE; // parked inside the QRA shed
   ac.hdg = RWY_HDG; ac.pitch = 0; ac.bank = 0; groundQ(); ac.v = 0; ac.thr = 0; ac.spool = 0; ac.reheat = false; ac.onGround = true; ac.crashed = 0; ac.mach = 0; ac.boomArmed = true;
   $('thr').value = 0; syncRh();
-  if (quick === true) readyInShed(); else scramble();
+  if (quick === true) readyInShed(); else if (quick === 'standby') standby(); else scramble();
 }
-resetAircraft();
+function standby() {
+  doors.t = 0; doors.opening = false; layoutDoors(0);
+  ac.running = false; ac.startT = 0; ac.standby = true;
+  const rec = audio && audio.rec; if (rec && rec.startSrc) { try { rec.startSrc.stop(); } catch (e) {} rec.startSrc = null; }
+  if (!renderer.xr.isPresenting) showMsg('Ready in the QRA shed\nPress Scramble (or Enter) to start');
+}
+resetAircraft('standby');
 const G = 9.81, DRAG = 1.3e-4;
 // Simple atmosphere and transonic drag, tuned to the Lightning: about Mach 0.9 flat out at low level,
 // dry power stalls just below Mach 1 (reheat punches through), and about Mach 2.3 with reheat around 40,000 ft.
@@ -888,7 +897,7 @@ async function loadRecordings() {
   audioStartup();
 }
 function audioStartup() { // (re)start the recorded start-up from where the sequence has got to
-  const rec = audio && audio.rec; if (!rec) return;
+  const rec = audio && audio.rec; if (!rec || ac.standby) return;
   if (rec.startSrc) { try { rec.startSrc.stop(); } catch (e) {} rec.startSrc = null; }
   if (ac.startT >= rec.buf.startup.duration - .5) return;
   const src = audio.ctx.createBufferSource(); src.buffer = rec.buf.startup; src.connect(rec.startG);
@@ -920,9 +929,14 @@ function reheatLight() {
   const src = audio.ctx.createBufferSource(); src.buffer = rec.buf.light; const g = audio.ctx.createGain(); g.gain.value = .9;
   src.connect(g); g.connect(audio.master); src.start();
 }
+function rec0(t) { const r = audio.rec; r.startG.gain.setTargetAtTime(0, t, .1); for (const k in r.loops) r.loops[k].g.gain.setTargetAtTime(0, t, .1); }
 function updateAudio() {
   if (!audio) return;
   const t = audio.ctx.currentTime, s = ac.crashed > 0 ? 0 : ac.spool, tc = .15;
+  if (ac.standby) { // silent until the scramble starts
+    for (const n of [audio.roar.gn, audio.rh.gn, audio.og, audio.wind.gn]) n.gain.setTargetAtTime(0, t, .1);
+    if (audio.rec) { rec0(t); } return;
+  }
   audio.wind.gn.gain.setTargetAtTime(Math.min(.22, ac.v / 320 * .22), t, tc);
   const rec = audio.rec;
   if (rec) {
@@ -987,8 +1001,8 @@ function readXR(dt, frame) {
   const pose = frame && ref ? frame.getPose(src.gripSpace, ref) : null;
   if (pose) { const o = pose.transform.orientation; gripQ.set(o.x, o.y, o.z, o.w); }
   // press B: back to the start (re-centre the stick, then a fresh scramble); hold B: re-run the full cockpit setup
-  if (pressed(5)) { xr.bHold += dt; if (xr.bHold > 1.5 && !xr.cal) { beginCal(true); xr.bHold = -99; } }
-  else { if (xr.bHold > 0 && xr.bHold < 1 && !xr.cal) { buzz(.4, 40); beginCal(false); } xr.bHold = 0; }
+  if (pressed(5)) { xr.bHold += dt; if (xr.bHold > 1.5 && !xr.cal) { resetAircraft('standby'); beginCal(true); xr.bHold = -99; } }
+  else { if (xr.bHold > 0 && xr.bHold < 1 && !xr.cal) { buzz(.4, 40); resetAircraft('standby'); beginCal(false); } xr.bHold = 0; }
   if (xr.cal) {
     const dz = v => Math.abs(v) < .2 ? 0 : v, m = .18 * dt;
     if (xr.step === 1) { cal.left = clamp(cal.left + dz(sx) * m, -1.5, -0.15); cal.sill = clamp(cal.sill - dz(sy) * m, -0.9, 0.1); }
@@ -1035,7 +1049,8 @@ addEventListener('keydown', e => {
   if (e.key.startsWith('Arrow')) e.preventDefault();
   if (e.key === 'r' || e.key === 'R') toggleReheat();
   if (e.key === 'h' || e.key === 'H') { hudOn = !hudOn; store.set('t5-hud', hudOn); }
-  if (e.key === 'Backspace') resetAircraft();
+  if (e.key === 'Backspace') resetAircraft('standby');
+  if (e.key === 'Enter' && ac.standby) resetAircraft();
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
@@ -1071,6 +1086,7 @@ async function enterXR(mode) {
     try { renderer.xr.setFoveation(1); } catch (e) {}
     xr.active = true; setMaskMode(mode === 'immersive-ar');
     $('sheet').style.display = 'none';
+    resetAircraft('standby'); // sit quietly in the shed until A is pressed
     beginCal(!store.get('t5-calibrated', false));
     session.addEventListener('end', () => {
       xr.active = false; xr.cal = false; rails.visible = false; setMaskMode(false);
@@ -1147,7 +1163,7 @@ setTimeout(async () => {
   const real = await initImagery();
   mapMesh.material.map = drawMap(real ? 1024 : 4096); mapMesh.material.needsUpdate = true;
   if (real) { airfield.visible = false; hangars.visible = false; } // the real photo shows the airfield itself
-  say(real ? 'Real satellite imagery loaded. Waiting in the QRA shed at RAF Binbrook.' : 'Waiting in the QRA shed at RAF Binbrook. The map is a simplified drawing here.');
+  say(real ? 'Real satellite imagery loaded. Ready in the QRA shed at RAF Binbrook.' : 'Ready in the QRA shed at RAF Binbrook. The map is a simplified drawing here.');
   setupOffline();
 }, 30);
 }
