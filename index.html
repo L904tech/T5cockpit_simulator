@@ -59,7 +59,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Restart scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, R for reheat, H for the readout.</p>
-  <p class="attr">Version 11 Dec 12:35</p>
+  <p class="attr">Version 11 Dec 12:30</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -619,9 +619,9 @@ function updateDoors(dt) {
   if (before < 1 && doors.t >= 1) doors.opening = false;
 }
 // engine start, timed to the recorded start-up sequence
-const START_LEN = 64;
-const START_STEPS = [[0, 'SCRAMBLE!\nQRA doors opening'], [2, 'Fuel pumps on'], [12, 'Air pump on'], [15, 'Starting No.1 engine'],
-  [20, 'No.1 engine lit, spooling up'], [32, 'Starting No.2 engine'], [38, 'No.2 engine lit, spooling up'],
+const START_LEN = 55;
+const START_STEPS = [[0, 'SCRAMBLE!\nFuel pumps on, QRA doors opening'], [3, 'Air pump on'], [6, 'Starting No.1 engine'],
+  [11, 'No.1 engine lit, spooling up'], [23, 'Starting No.2 engine'], [29, 'No.2 engine lit, spooling up'],
   [START_LEN, 'Both engines at 20%\nThrottle up, taxi out and roll onto runway 03']];
 function updateStart(dt) {
   if (ac.running) { ac.startT += dt; return; }
@@ -743,7 +743,7 @@ function placePanels() {
 placePanels();
 function engineRpm() { // both engines: climbs to 20% during the start, then 20–100% with the throttle
   if (ac.crashed > 0) return 0;
-  if (!ac.running) { const t = ac.startT, e1 = 20 * clamp((t - 15) / 17, 0, 1), e2 = 20 * clamp((t - 32) / 32, 0, 1); return (e1 + e2) / 2; }
+  if (!ac.running) { const t = ac.startT, e1 = 20 * clamp((t - 6) / 17, 0, 1), e2 = 20 * clamp((t - 23) / 32, 0, 1); return (e1 + e2) / 2; }
   return 20 + 80 * ac.spool;
 }
 function drawHud() {
@@ -868,7 +868,7 @@ function initAudio() {
   } catch (e) { audio = null; }
 }
 // Recorded engine sound (audio/ folder). Without it, the synthesized sound above is used.
-const REC_FILES = { startup: 'audio/startup2.mp3', idle: 'audio/idle2.wav', mid: 'audio/mid.wav', full: 'audio/full.wav', reheat: 'audio/reheat.wav', light: 'audio/light.mp3' };
+const REC_FILES = { startup: 'audio/startup3.mp3', idle: 'audio/idle2.wav', mid: 'audio/mid.wav', full: 'audio/full.wav', reheat: 'audio/reheat.wav', light: 'audio/light.mp3' };
 async function loadRecordings() {
   const ctx = audio.ctx, buf = {};
   try {
