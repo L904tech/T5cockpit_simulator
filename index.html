@@ -58,8 +58,8 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="rh" aria-pressed="false">Reheat</button>
     <button class="btn" id="reset">Scramble</button>
   </div>
-  <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, R for reheat, H for the readout.</p>
-  <p class="attr">Version 11 Dec 12:50</p>
+  <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
+  <p class="attr">Version 11 Dec 13:00</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -757,6 +757,7 @@ function drawHud() {
   const hdg = String(Math.round(((ac.hdg / D2R) % 360 + 360) % 360)).padStart(3, '0');
   g.fillText(`${String(kt).padStart(4)}KT M${(ac.mach || 0).toFixed(2)} ${String(ft).padStart(5)}FT ${hdg}° ${String(Math.round(engineRpm())).padStart(3)}%`, 18, 50);
   if (ac.reheat) { g.fillStyle = '#ff8a1a'; g.fillText('RH', c.width - 60, 50); }
+  if (ac.braking) { g.fillStyle = '#ff5a4a'; g.fillText('B', c.width - 124, 50); }
   if (xr.lost > 2) { g.fillStyle = '#ffd24a'; g.fillText('C', c.width - 92, 50); } // controller asleep (any small movement wakes it)
   hud.t.needsUpdate = true;
 }
@@ -797,7 +798,8 @@ const R11 = Math.exp(-11000 / 8500);
 const DRAG_M = [[0, 1], [.85, 1], [1.05, 1.6], [1.3, 1.25], [2.0, .62], [2.27, .5], [2.4, .9], [2.6, 2.5]];
 function dragRise(M) { for (let i = 1; i < DRAG_M.length; i++) if (M < DRAG_M[i][0]) { const [m0, f0] = DRAG_M[i - 1], [m1, f1] = DRAG_M[i]; return f0 + (f1 - f0) * (M - m0) / (m1 - m0); } return DRAG_M[DRAG_M.length - 1][1]; }
 function atmos(h) { const rho = Math.exp(-h / 8500); return { rho, a: Math.max(295, 340 - .0041 * h), lapse: Math.pow(rho, .35) * Math.pow(Math.min(1, rho / R11), .7) }; }
-function stepFlight(dt, pIn, rIn) {
+function stepFlight(dt, pIn, rIn, brake) {
+  ac.braking = ac.onGround && brake > .05;
   if (ac.crashed > 0) { ac.crashed -= dt; if (ac.crashed <= 0) resetAircraft(true); return; }
   if (!ac.running) { ac.thr = 0; ac.reheat = false; syncRh(); }
   ac.spool += (ac.thr - ac.spool) * Math.min(1, dt / 1.4);
@@ -807,14 +809,16 @@ function stepFlight(dt, pIn, rIn) {
   const eff = clamp((ac.v - 40) / 50, 0, 1);
   let acc = thrust - DRAG * dragRise(ac.v / atm.a) * atm.rho * ac.v * ac.v - G * Math.sin(ac.pitch);
   if (ac.onGround) {
-    acc -= ac.thr < .02 && ac.v > 0 ? 3.0 : .25;
+    acc -= ac.v > 0 ? .35 : 0;                              // rolling resistance
+    if (brake > .05 && ac.v > 0) acc -= 7 * brake;          // wheel brakes (side trigger / Space)
     ac.bank = 0;
     if (ac.v < 40) ac.hdg += rIn * 8 * D2R * dt * Math.min(1, ac.v / 8); // nosewheel steering
     if (ac.v > 68 && pIn > .1) ac.pitch = Math.min(12 * D2R, ac.pitch + pIn * 7 * D2R * dt);
     else ac.pitch = Math.max(0, ac.pitch - 4 * D2R * dt);
     groundQ();
-    if (ac.pitch > 5 * D2R && ac.v > 76) { ac.onGround = false; showMsg('', 0); }
+    if (ac.pitch > 5 * D2R && ac.v > 76) { ac.onGround = false; ac.airT = 0; showMsg('', 0); }
   } else {
+    ac.airT = (ac.airT || 0) + dt;
     // Stick commands body rates, so full rolls, loops and inverted flight all work. No auto-levelling.
     _qa.setFromAxisAngle(AX_F, rIn * 160 * D2R * eff * dt); ac.q.multiply(_qa);  // roll, up to 160°/s
     _qa.setFromAxisAngle(AX_R, pIn * 20 * D2R * eff * dt); ac.q.multiply(_qa);   // pitch, up to 20°/s
@@ -843,7 +847,7 @@ function stepFlight(dt, pIn, rIn) {
     ac.pos.y = Math.min(21500, ac.pos.y + Math.sin(ac.pitch) * ac.v * dt);
     if (ac.pos.y <= EYE) {
       const vs = Math.sin(ac.pitch) * ac.v;
-      if (ac.pitch > -10 * D2R && vs > -9 && Math.abs(ac.bank) < 25 * D2R) { ac.onGround = true; ac.pos.y = EYE; ac.pitch = Math.max(0, ac.pitch); ac.bank = 0; groundQ(); showMsg('Touchdown', 3); }
+      if (ac.pitch > -10 * D2R && vs > -9 && Math.abs(ac.bank) < 25 * D2R) { ac.onGround = true; ac.pos.y = EYE; ac.pitch = Math.max(0, ac.pitch); ac.bank = 0; groundQ(); showMsg('Touchdown', 3); if (ac.airT > 20) playFanfare(); }
       else { ac.crashed = 3; ac.v = 0; ac.pos.y = EYE; showMsg('Crashed!\nBack to the QRA shed…', 3); buzz(1, 300); }
     }
   }
@@ -902,6 +906,27 @@ function audioStartup() { // (re)start the recorded start-up from where the sequ
   if (ac.startT >= rec.buf.startup.duration - .5) return;
   const src = audio.ctx.createBufferSource(); src.buffer = rec.buf.startup; src.connect(rec.startG);
   rec.startG.gain.value = 1; src.start(0, ac.startT); rec.startSrc = src;
+}
+function playFanfare() { // a short original brass fanfare for a successful landing
+  if (!audio) return;
+  const ctx = audio.ctx, t0 = ctx.currentTime + .05;
+  const out = ctx.createGain(); out.gain.value = .5; out.connect(ctx.destination);
+  const N = n => 440 * Math.pow(2, (n - 69) / 12);
+  const notes = [[67, 0, .11], [67, .13, .11], [67, .26, .11], [72, .4, .3], [67, .74, .12], [72, .88, .12], [76, 1.02, .3], [72, 1.36, .12], [76, 1.5, .12], [79, 1.64, 1.1]];
+  const voice = (midi, at, len, det, vol) => {
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(); o1.type = 'sawtooth'; o2.type = 'square';
+    o1.frequency.value = N(midi) * det; o2.frequency.value = N(midi) * det * 1.003;
+    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5.5; lg.gain.value = len > .5 ? N(midi) * .006 : 0; lfo.connect(lg); lg.connect(o1.frequency); lg.connect(o2.frequency);
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 1.2;
+    const g = ctx.createGain(); g.gain.value = 0;
+    o1.connect(f); o2.connect(f); f.connect(g); g.connect(out);
+    const s = t0 + at, e = s + len;
+    f.frequency.setValueAtTime(500, s); f.frequency.linearRampToValueAtTime(3200, s + .05); f.frequency.exponentialRampToValueAtTime(1600, e);
+    g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(vol, s + .03); g.gain.setValueAtTime(vol * .85, e - .04); g.gain.linearRampToValueAtTime(0, e + .06);
+    for (const o of [o1, o2, lfo]) { o.start(s); o.stop(e + .1); }
+  };
+  for (const [m, at, len] of notes) { voice(m, at, len, 1, .16); voice(m, at, len, .996, .1); }
+  voice(76, 1.64, 1.1, 1, .1); voice(72, 1.64, 1.1, 1, .08); voice(60, 1.64, 1.1, 1, .08); // final chord
 }
 function sonicBoom() {
   buzz(1, 450);
@@ -994,6 +1019,7 @@ function readXR(dt, frame) {
   // keep-alive: a vibration too faint to feel every 10 s, so the controller isn't treated as idle
   xr.keepAlive += dt; if (xr.keepAlive > 10) { xr.keepAlive = 0; buzz(.02, 8); }
   const gp = src.gamepad, b = gp.buttons, ax = gp.axes;
+  out.brake = b[1] ? b[1].value : 0; // side (grip) trigger = wheel brakes
   const pressed = i => !!(b[i] && b[i].pressed);
   const edge = i => { const now = pressed(i), was = xr.prev[i]; xr.prev[i] = now; return now && !was; };
   const aEdge = edge(4), stickClick = edge(3);
@@ -1046,7 +1072,7 @@ const keys = new Set();
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
   keys.add(e.key.toLowerCase()); initAudio();
-  if (e.key.startsWith('Arrow')) e.preventDefault();
+  if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault();
   if (e.key === 'r' || e.key === 'R') toggleReheat();
   if (e.key === 'h' || e.key === 'H') { hudOn = !hudOn; store.set('t5-hud', hudOn); }
   if (e.key === 'Backspace') resetAircraft('standby');
@@ -1067,7 +1093,7 @@ function readPreview(dt) {
   if (keys.has('s')) ac.thr = Math.max(0, ac.thr - .5 * dt);
   if (keys.has('w') || keys.has('s')) $('thr').value = Math.round(ac.thr * 100);
   const D = 110;
-  return { p: drag.on ? clamp(drag.dy / D, -1, 1) : kb.p, r: drag.on ? clamp(drag.dx / D, -1, 1) : kb.r };
+  return { p: drag.on ? clamp(drag.dy / D, -1, 1) : kb.p, r: drag.on ? clamp(drag.dx / D, -1, 1) : kb.r, brake: keys.has(' ') ? 1 : 0 };
 }
 
 /* ================= UI ================= */
@@ -1136,7 +1162,7 @@ renderer.setAnimationLoop((time, frame) => {
   let input = { p: 0, r: 0 };
   if (renderer.xr.isPresenting) input = readXR(dt, frame);
   else { camera.position.set(0, 0, 0); camera.rotation.set(-4 * D2R, 0, 0); input = readPreview(dt); }
-  if (!xr.cal) stepFlight(dt, input.p, input.r);
+  if (!xr.cal) stepFlight(dt, input.p, input.r, input.brake || 0);
   if (!renderer.xr.isPresenting && !xr.cal) { $('thr').value = Math.round(ac.thr * 100); }
   // runway rumble and low-speed buffet through the stick
   if (renderer.xr.isPresenting && !xr.cal) {
