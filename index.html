@@ -59,7 +59,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Restart scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, R for reheat, H for the readout.</p>
-  <p class="attr">Version 10 Dec 21:30</p>
+  <p class="attr">Version 11 Dec 12:10</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -876,7 +876,7 @@ function updateAudio() {
 }
 
 /* ================= input: XR controller ================= */
-const xr = { active: false, src: null, cal: false, step: 0, fullCal: false, neutralUp: null, fwd: new THREE.Vector3(0, 0, -1), right: new THREE.Vector3(1, 0, 0), prev: {}, bHold: 0, t0: 0 };
+const xr = { active: false, src: null, cal: false, step: 0, fullCal: false, neutralUp: null, fwd: new THREE.Vector3(0, 0, -1), right: new THREE.Vector3(1, 0, 0), prev: {}, bHold: 0, t0: 0, lost: 0, keepAlive: 0 };
 const gripQ = new THREE.Quaternion(), upW = new THREE.Vector3(0, 1, 0), tmpV = new THREE.Vector3();
 let hapticSrc = null;
 function buzz(v, ms) { try { const h = hapticSrc && hapticSrc.gamepad && hapticSrc.gamepad.hapticActuators && hapticSrc.gamepad.hapticActuators[0]; if (h) h.pulse(v, ms); } catch (e) {} }
@@ -899,7 +899,17 @@ function readXR(dt, frame) {
   const session = renderer.xr.getSession(), ref = renderer.xr.getReferenceSpace();
   const src = pickSource(session); hapticSrc = src;
   const out = { p: 0, r: 0 };
-  if (!src) { if (!xr.cal) showMsg('Waiting for the controller…', 1); return out; }
+  if (!src) {
+    // Controller dropped out (the Quest puts a still controller to sleep). Hold the last stick position briefly,
+    // then ease it back to centre, so a short drop-out doesn't upset the aircraft.
+    xr.lost += dt;
+    if (xr.lost > 2) { const k = Math.min(1, dt / .5); stick.p -= stick.p * k; stick.r -= stick.r * k; }
+    if (!xr.cal && xr.lost > 2) showMsg('Controller asleep\nPress the trigger to wake it', 1);
+    out.p = stick.p; out.r = stick.r; return out;
+  }
+  if (xr.lost > 0) { if (xr.lost > 2) showMsg('', 0); xr.lost = 0; }
+  // keep-alive: a vibration too faint to feel every 10 s, so the controller isn't treated as idle
+  xr.keepAlive += dt; if (xr.keepAlive > 10) { xr.keepAlive = 0; buzz(.02, 8); }
   const gp = src.gamepad, b = gp.buttons, ax = gp.axes;
   const pressed = i => !!(b[i] && b[i].pressed);
   const edge = i => { const now = pressed(i), was = xr.prev[i]; xr.prev[i] = now; return now && !was; };
