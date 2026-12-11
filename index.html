@@ -59,7 +59,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Restart scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, R for reheat, H for the readout.</p>
-  <p class="attr">Version 11 Dec 12:10</p>
+  <p class="attr">Version 11 Dec 12:20</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -312,7 +312,8 @@ const hangars = new THREE.Group();
 /* ================= QRA shed: twin-bay hangar at the start of runway 03 ================= */
 // Local frame: origin at the front (door line) of our bay, -z points out of the doors along the runway, +x to the right.
 const QRA_GAP = 70; // metres of apron between the doors and the runway threshold
-let procJet = null; // simple stand-in Lightning, replaced by the detailed model once it loads
+let procJet = null;
+const beacons = []; // simple stand-in Lightning, replaced by the detailed model once it loads
 const qra = new THREE.Group();
 qra.position.copy(RWY_DIR).multiplyScalar(-RWY_LEN / 2 - QRA_GAP); qra.rotation.y = -RWY_HDG; worldRoot.add(qra);
 const BAY = 18, WALL = .5, EAVE = 7.8, APEX = 10.2, EXT_H = 10.8, DEEP = 26, DOOR_H = 7.6, DOOR_N = 8;
@@ -404,6 +405,24 @@ function layoutDoors(k) { // concertina doors: each bay splits in the middle and
   const apron = groundMesh(new THREE.MeshBasicMaterial({ map: apronTex }), 10);
   apron.position.set(0, .02, -(QRA_GAP + 6) / 2 + 2); apron.scale.set(26, QRA_GAP + 6, 1); apron.rotation.x = -Math.PI / 2; worldRoot.remove(apron); qra.add(apron);
   procJet = makeLightning(B2, 10.5); qra.add(procJet);
+  // flashing amber beacons above our bay's doors
+  const glowTex = (() => { const [c, g] = cv(128, 128); const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(.18, 'rgba(255,190,60,.9)'); gr.addColorStop(.5, 'rgba(255,140,20,.25)'); gr.addColorStop(1, 'rgba(255,120,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return tex(c); })();
+  for (const [bx, z] of [[-BAY / 2 + 1.6, -.55], [BAY / 2 - 1.6, -.55], [-BAY / 2 + 1.6, .6], [BAY / 2 - 1.6, .6]]) { // outside, and inside where the pilot can see them
+    const out = z < 0 ? -1 : 1, y = z < 0 ? DOOR_H + .9 : DOOR_H - .1;
+    box(.5, .3, .35, bx, y - .3, z, plain(0x2a2a2a));
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(.22, 16, 10), new THREE.MeshBasicMaterial({ color: 0x553300 }));
+    lamp.position.set(bx, y, z); lamp.renderOrder = 21; qra.add(lamp);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.scale.setScalar(4.5); glow.position.set(bx, y, z + out * .2); glow.renderOrder = 26; qra.add(glow);
+    beacons.push({ lamp, glow });
+  }
+}
+function updateBeacons(t) {
+  const near = Math.hypot(ac.pos.x - qra.position.x, ac.pos.z - qra.position.z) < 800 && ac.onGround;
+  const on = near && (t % 1) < .5; // flashes once a second while you're on the ground near the shed
+  for (const b of beacons) { b.lamp.material.color.setHex(on ? 0xffd27a : 0x553300); b.glow.visible = on; }
 }
 function oldQraUnused() {
   const wallM = new THREE.MeshLambertMaterial({ color: 0x737a68, side: THREE.DoubleSide });
@@ -685,6 +704,7 @@ function drawHud() {
   const hdg = String(Math.round(((ac.hdg / D2R) % 360 + 360) % 360)).padStart(3, '0');
   g.fillText(`${String(kt).padStart(4)}KT M${(ac.mach || 0).toFixed(2)} ${String(ft).padStart(5)}FT ${hdg}° ${String(Math.round(engineRpm())).padStart(3)}%`, 18, 50);
   if (ac.reheat) { g.fillStyle = '#ff8a1a'; g.fillText('RH', c.width - 60, 50); }
+  if (xr.lost > 2) { g.fillStyle = '#ffd24a'; g.fillText('C', c.width - 92, 50); } // controller asleep (any small movement wakes it)
   hud.t.needsUpdate = true;
 }
 function showMsg(text, secs) {
@@ -904,10 +924,9 @@ function readXR(dt, frame) {
     // then ease it back to centre, so a short drop-out doesn't upset the aircraft.
     xr.lost += dt;
     if (xr.lost > 2) { const k = Math.min(1, dt / .5); stick.p -= stick.p * k; stick.r -= stick.r * k; }
-    if (!xr.cal && xr.lost > 2) showMsg('Controller asleep\nPress the trigger to wake it', 1);
     out.p = stick.p; out.r = stick.r; return out;
   }
-  if (xr.lost > 0) { if (xr.lost > 2) showMsg('', 0); xr.lost = 0; }
+  xr.lost = 0;
   // keep-alive: a vibration too faint to feel every 10 s, so the controller isn't treated as idle
   xr.keepAlive += dt; if (xr.keepAlive > 10) { xr.keepAlive = 0; buzz(.02, 8); }
   const gp = src.gamepad, b = gp.buttons, ax = gp.axes;
@@ -1059,6 +1078,7 @@ renderer.setAnimationLoop((time, frame) => {
     else if (!ac.onGround && ac.v < 80) buzz(.25, 18);
   }
   if (!xr.cal) { updateDoors(dt); updateStart(dt); }
+  updateBeacons(now / 1000);
   applyAircraft();
   updateClouds(ac.pos.x, ac.pos.z);
   updateImagery(ac.pos.x, ac.pos.z);
