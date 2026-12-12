@@ -32,6 +32,19 @@ If the headset shows an old version, add ?v=NNNN to the address.
   downloaded from lightningpreservationgroup.co.uk by the build into site/lpg/ (not stored in the repo).
 - A VR-only Quest 2 version lives in L904tech/T5cockpit_simulatorQ2 (see its PROJECT_NOTES.md).
 
+## Added 12 Dec: modelled T5 cockpit from the owner's photos
+- New shared cockpit block in index.html (identical in both repositories: buildCockpitT5 / updateCockpitT5, between
+  "virtual T5 cockpit (modelled on photos" and "buildCockpitT5(); }"). Change it in both.
+- Layout from photos of a real T5 cockpit: OR946 group (strip-speed I.A.S./Mach with moving pointer and sliding Mach tape,
+  attitude display with cream sky and ring reticle + slip ball, navigation display with compass card, bearing pointer and
+  range counter to Binbrook, counter altimeter with 1005 mb window, rate of climb), standard warning panel (GEN/HYD captions
+  light during the start), armament select, UHF and autopilot controllers, tank lights on the coaming, standby instruments,
+  RPM/JPT/fuel (fuel burns), services and hydraulic pressure, oxygen doll's eyes, radar display and hood top left, gunsight
+  with reflector glass, instructor's radar visor, two sticks with Lightning grips, brown leather seats with striped handles.
+- Worn, chipped paint drawn once into canvas textures; 3D parts get baked shading; static parts merged by material.
+- Built in a fixed default frame and fitted to the calibration by cpRoot (fitCockpit).
+- Quest 3: shown on the flat screen and in plain VR; hidden in mixed reality (the real cockpit shows through).
+
 ## Removed at owner's request
 - Canopy frame spars (code still present in buildSpars(), not called).
 

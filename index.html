@@ -81,7 +81,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
-  <p class="attr">Version 11 Dec 20:20 (LPG roundel)</p>
+  <p class="attr">Version 12 Dec 19:30 (modelled T5 cockpit on screen)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -174,7 +174,691 @@ function buildTub() {
   rails.geometry.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
 }
 buildTub();
-function setMaskMode(xr) { maskMat.colorWrite = !xr; maskMat.needsUpdate = true; }
+// Mixed reality: the real cockpit shows through, so the modelled one is hidden. Flat screen and plain VR: modelled cockpit.
+function setMaskMode(xr) { maskMat.colorWrite = !xr; maskMat.needsUpdate = true; cpRoot.visible = !xr; placePanels(); }
+
+/* ================= virtual T5 cockpit (modelled on photos of a real T5 cockpit, 12 Dec 2026) ================= */
+// Built in a fixed "default" frame (eye at the origin, x right, y up, -z forward, pilot in the left seat, panel face at
+// z = -0.75) and fitted to the calibrated cockpit by cpRoot's transform (fitCockpit). Everything is unlit
+// (MeshBasicMaterial): 3D parts get simple baked shading in vertex colours, the worn and chipped paint is drawn once
+// into canvas textures, and static parts are merged by material so the Quest 2 has few draw calls.
+// Layout follows the photos: OR946 group (strip speed I.A.S./Mach, attitude display, navigation display, altimeter
+// with counter, rate of climb) on the raised centre panel, standby and engine instruments on the left, radar hood
+// top left, sight on the coaming, autopilot and UHF controllers below, standard warning panel and armament select
+// to the right, the instructor's big radar visor and a smaller hood on the right, two sticks, brown leather seats.
+maskMat.color.set(0x1e2023);
+const CPQ = /OculusBrowser|Quest/i.test(navigator.userAgent);
+const CPLITE = typeof LITE !== 'undefined' ? LITE : 0;
+const DF = -0.75, DL = -0.40, DR = 0.95, DC = -0.12, DSILL = -0.30, DBK = 0.55;
+const CP = { PB: -0.62, seatX: 0.58 };
+const DPROF = [[-.40, -.25], [-.1705, -.25], [-.1165, -.18], [.0725, -.18], [.1265, -.12], [.4235, -.12], [.4775, -.18], [.6665, -.18], [.7205, -.25], [.95, -.25]];
+const cpRoot = new THREE.Group(); cockpit.add(cpRoot);
+function fitCockpit() { const sx = (cal.right - cal.left) / (DR - DL); cpRoot.scale.set(sx, 1, 1); cpRoot.position.set(cal.left - DL * sx, cal.coam - DC, cal.front - DF); }
+fitCockpit();
+const IVORY = '#e7e0c9';
+const cpMat = (c, o) => new THREE.MeshBasicMaterial(Object.assign({ color: c, vertexColors: true }, o || {}));
+const LDIR = new THREE.Vector3(.3, .8, .5).normalize();
+function shade(geo) { // simple light from above and in front, baked into vertex colours (a face towards the pilot = 1)
+  const n = geo.attributes.normal, cnt = geo.attributes.position.count, col = new Float32Array(cnt * 3);
+  for (let i = 0; i < cnt; i++) {
+    let f = 1;
+    if (n) { const d = n.getX(i) * LDIR.x + n.getY(i) * LDIR.y + n.getZ(i) * LDIR.z; f = clamp(.56 + .44 * Math.max(0, d) / LDIR.z, .5, 1.2); }
+    col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = f;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); return geo;
+}
+function planarUV(geo, dens) { // texture coordinates in metres, so worn-paint textures keep the same scale on every part
+  const p = geo.attributes.position, n = geo.attributes.normal, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i)); let u, v;
+    if (ax >= ay && ax >= az) { u = p.getZ(i); v = p.getY(i); } else if (ay >= az) { u = p.getX(i); v = p.getZ(i); } else { u = p.getX(i); v = p.getY(i); }
+    uv[i * 2] = u * dens + .37; uv[i * 2 + 1] = v * dens + .61;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return geo;
+}
+// cpAdd: static parts (no parent) are merged later; parts on a moving parent or marked dyn stay separate meshes
+function cpAdd(geo, mat, x, y, z, rx, ry, rz, parent, o) {
+  o = o || {};
+  if (o.uv) planarUV(geo, o.uv);
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, rz || 0);
+  m.renderOrder = o.ro !== undefined ? o.ro : -10;
+  if (parent || o.dyn) { if (mat.vertexColors) shade(geo); } else m.userData.st = true;
+  (parent || cpRoot).add(m); return m;
+}
+function mergeStatic() {
+  cpRoot.updateMatrixWorld(true);
+  const groups = new Map();
+  for (const m of [...cpRoot.children]) {
+    if (!m.userData.st) continue;
+    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    g.applyMatrix4(m.matrix); if (m.material.vertexColors) shade(g);
+    const key = m.material.uuid + '|' + m.renderOrder;
+    if (!groups.has(key)) groups.set(key, { mat: m.material, ro: m.renderOrder, gs: [] });
+    groups.get(key).gs.push(g); m.geometry.dispose(); cpRoot.remove(m);
+  }
+  for (const { mat, ro, gs } of groups.values()) {
+    let n = 0; for (const g of gs) n += g.attributes.position.count;
+    const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = new Float32Array(n * 3); let o = 0;
+    for (const g of gs) {
+      const c = g.attributes.position.count; pos.set(g.attributes.position.array, o * 3);
+      if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2);
+      if (g.attributes.color) col.set(g.attributes.color.array, o * 3); else col.fill(1, o * 3, (o + c) * 3);
+      o += c; g.dispose();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const mm = new THREE.Mesh(geo, mat); mm.renderOrder = ro; cpRoot.add(mm);
+  }
+}
+
+/* ---- worn paint ---- */
+function blob(g, r, x, y, s, col) { // one irregular paint chip
+  const k = 6 + (r() * 6 | 0); g.beginPath();
+  for (let i = 0; i < k; i++) { const a = i / k * 6.283 + r() * .6, rr = s * (.4 + r() * .8); const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * (.55 + r() * .6); i ? g.lineTo(px, py) : g.moveTo(px, py); }
+  g.closePath(); g.fillStyle = col; g.fill();
+}
+function chip(g, r, x, y, s, cols) { // chip with a dark lip and sometimes bare metal in the middle
+  blob(g, r, x + s * .12, y + s * .12, s * 1.05, 'rgba(10,12,14,.45)');
+  blob(g, r, x, y, s, cols[(r() * cols.length) | 0]);
+  if (r() < .35) blob(g, r, x + (r() - .5) * s * .4, y + (r() - .5) * s * .4, s * .45, '#cfd0ca');
+}
+const CHIP_GREY = ['#9ea39e', '#b4b2a6', '#8a918d', '#a9aca4', '#c2bfb2'], CHIP_BLACK = ['#3a3e41', '#474b4e', '#55595c', '#6e7275'];
+function wearRect(g, r, x, y, w, h, s, dens, cols) { // chips crowding the edges and corners of a plate, a few in the middle
+  const per = 2 * (w + h), n = Math.round(per / s * dens);
+  for (let i = 0; i < n; i++) {
+    const t = r() * per, inset = r() * r() * s * 2.2; let px, py;
+    if (t < w) { px = x + t; py = y + inset; } else if (t < w + h) { px = x + w - inset; py = y + t - w; }
+    else if (t < 2 * w + h) { px = x + t - w - h; py = y + h - inset; } else { px = x + inset; py = y + t - 2 * w - h; }
+    chip(g, r, px, py, s * (.25 + r() * r() * 1.3), cols);
+  }
+  for (const [cx, cy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) for (let i = 0; i < 2; i++) chip(g, r, cx + (r() - .5) * s * 2, cy + (r() - .5) * s * 2, s * (.5 + r()), cols);
+  for (let i = 0; i < n * .05; i++) chip(g, r, x + r() * w, y + r() * h, s * (.15 + r() * .4), cols);
+}
+function grime(g, r, x, y, w, h, n) {
+  for (let i = 0; i < n; i++) {
+    const cx = x + r() * w, cy = y + r() * h, rad = (w + h) * (.05 + r() * .15), gr = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    gr.addColorStop(0, `rgba(${r() < .5 ? '20,18,14' : '70,62,48'},${.08 + r() * .12})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+  }
+  g.lineCap = 'round';
+  for (let i = 0; i < n; i++) { // scuffs and scratches
+    const sx = x + r() * w, sy = y + r() * h, a = r() * 6.28, l = (w + h) * (.01 + r() * .05);
+    g.strokeStyle = `rgba(220,220,210,${.04 + r() * .08})`; g.lineWidth = 1 + r();
+    g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + Math.cos(a) * l, sy + Math.sin(a) * l); g.stroke();
+  }
+}
+function speckle(g, r, w, h, n, light, dark) {
+  for (let i = 0; i < n; i++) { g.fillStyle = r() < .5 ? light : dark; const s = 1 + r() * 2.5; g.fillRect(r() * w, r() * h, s, s); }
+}
+function wornTex(S, base, cols, seed, dens) { // tileable-looking worn paint for 3D parts
+  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), r = rng(seed);
+  g.fillStyle = base; g.fillRect(0, 0, S, S);
+  speckle(g, r, S, S, S * 6, 'rgba(255,255,255,.05)', 'rgba(0,0,0,.12)');
+  grime(g, r, 0, 0, S, S, 8);
+  for (let i = 0; i < S * dens; i++) chip(g, r, r() * S, r() * S, S * (.002 + r() * r() * r() * .02), cols);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(4, aniso); return t;
+}
+function leatherTex() {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), r = rng(77);
+  g.fillStyle = '#5e3926'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 40; i++) { const x = r() * S, y = r() * S, rad = 20 + r() * 60, gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, `rgba(${r() < .5 ? '150,96,66' : '40,22,14'},.25)`); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
+  speckle(g, r, S, S, 3000, 'rgba(255,220,190,.06)', 'rgba(0,0,0,.1)');
+  g.lineCap = 'round';
+  for (let i = 0; i < 26; i++) { const x = r() * S, y = r() * S, l = 10 + r() * 40, a = r() * 6.28; g.strokeStyle = 'rgba(25,12,6,.35)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a + .5) * l * .5, y + Math.sin(a + .5) * l * .5, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); g.strokeStyle = 'rgba(190,140,100,.18)'; g.lineWidth = 1; g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function stripeTex(a, b) { // the black and buff striped seat-firing handles
+  const c = document.createElement('canvas'); c.width = 64; c.height = 16; const g = c.getContext('2d');
+  g.fillStyle = a; g.fillRect(0, 0, 64, 16); g.fillStyle = b;
+  for (let x = -16; x < 64; x += 16) { g.beginPath(); g.moveTo(x, 16); g.lineTo(x + 8, 0); g.lineTo(x + 16, 0); g.lineTo(x + 8, 16); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 1); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/* ---- dial scales: angle in degrees clockwise from 12 o'clock ---- */
+const SCALE = {
+  asi: v => -150 + 300 * Math.pow(clamp(v, 0, 800) / 800, .72),
+  vsi: v => -90 + Math.sign(v) * 165 * Math.log(1 + Math.abs(v) / 500) / Math.log(13), // 0 at 9 o'clock, ±6000 ft/min
+  rpm: v => -135 + 270 * clamp(v, 0, 110) / 110,
+  jpt: v => -135 + 270 * clamp(v, 0, 1000) / 1000,
+  fuel: v => -135 + 270 * clamp(v, 0, 30) / 30,
+  psi: v => -120 + 240 * clamp(v, 0, 5) / 5,
+  g: v => -135 + 270 * clamp((v + 4) / 12, 0, 1),
+  temp: v => -120 + 240 * clamp((v + 50) / 200, 0, 1)
+};
+// strip-speed indicator: where a speed sits along the window (0..1), read off the photos
+const IAS_PTS = [[0, .015], [100, .06], [150, .18], [200, .29], [300, .46], [400, .62], [500, .75], [600, .87], [700, .975]];
+function iasPos(v) { v = clamp(v, 0, 700); for (let i = 1; i < IAS_PTS.length; i++) if (v <= IAS_PTS[i][0]) { const [a, pa] = IAS_PTS[i - 1], [b, pb] = IAS_PTS[i]; return pa + (pb - pa) * (v - a) / (b - a); } return .975; }
+const STRIP = { x0: .14, x1: .41, top: -.141, mid: -.157, low: -.163, bot: -.181 };
+const MACH_SPAN = .82, MACH_MAX = 3.2; // Mach shown across the window, Mach covered by the tape
+
+// Instrument layout (metres, default frame). k = kind; dynamic ones get needles or moving parts.
+const GAUGES = [
+  { k: 'alt946', x: .095, y: -.243, r: .031 }, { k: 'vsi', x: .097, y: -.306, r: .024, up: true },
+  { k: 'ai946', x: .205, y: -.274, r: .05 }, { k: 'nav946', x: .342, y: -.272, r: .05 },
+  { k: 'psi', x: .447, y: -.183, r: .0145, t: 'SERVICES' },
+  { k: 'aiS', x: .012, y: -.222, r: .026 },
+  { k: 'asiS', x: -.045, y: -.276, r: .021 }, { k: 'altS', x: .008, y: -.276, r: .021 },
+  { k: 'rpm1', x: -.19, y: -.335, r: .025 }, { k: 'rpm2', x: -.132, y: -.335, r: .025 },
+  { k: 'fuel1', x: -.074, y: -.335, r: .025 }, { k: 'fuel2', x: -.016, y: -.335, r: .025 },
+  { k: 'jpt1', x: -.19, y: -.392, r: .024 }, { k: 'jpt2', x: -.132, y: -.392, r: .024 },
+  { k: 'temp', x: -.074, y: -.392, r: .022 }, { k: 'g', x: -.016, y: -.392, r: .022 },
+  { k: 'tail', x: -.33, y: -.29, r: .025 }, { k: 'clock', x: -.33, y: -.358, r: .025 },
+  // instructor's side
+  { k: 'asiS', x: .52, y: -.232, r: .024 }, { k: 'aiS', x: .585, y: -.238, r: .033 }, { k: 'altS', x: .65, y: -.232, r: .024 },
+  { k: 'vsi', x: .52, y: -.3, r: .021 }, { k: 'hdgS', x: .585, y: -.31, r: .03 }, { k: 'psi', x: .65, y: -.298, r: .019, t: 'HYD 1' }, { k: 'psi', x: .695, y: -.298, r: .019, t: 'HYD 2' },
+  { k: 'rpm1', x: .525, y: -.368, r: .02 }, { k: 'rpm2', x: .572, y: -.368, r: .02 },
+  { k: 'fuel1', x: .775, y: -.29, r: .021 }, { k: 'fuel2', x: .83, y: -.29, r: .021 }, { k: 'clock', x: .89, y: -.29, r: .021 }
+];
+const CAPTIONS = ['GEN 1', 'GEN 2', 'FUEL', 'FUEL 2', 'T.C. 1', 'T.C. 2', 'TURB', 'A.C.', 'HYD 1', 'HYD 2', 'CAN', 'OXY', 'ICE', 'P.F.C.', 'STAB', 'SPARE'];
+const SWP = { x0: .418, x1: .48, top: -.2, bot: -.33 }; // standard warning panel
+const capPos = i => [SWP.x0 + .004 + (i % 2) * .027 + .0125, SWP.top - .012 - Math.floor(i / 2) * .0148];
+
+function drawPanelTexture() {
+  const W = DR - DL, H = DC - CP.PB, CW = CPLITE >= 2 ? 1024 : CPQ ? 2048 : 4096, CH = Math.round(CW * H / W / 8) * 8;
+  const c = document.createElement('canvas'); c.width = CW; c.height = CH; const g = c.getContext('2d'), r = rng(1957);
+  const k = CW / W, X = x => (x - DL) * k, Y = y => (DC - y) * k, K = v => v * k;
+  const F = (m, w) => `${w || 600} ${Math.max(5, m * k)}px "Arial Narrow", "Roboto Condensed", Arial, sans-serif`;
+  const text = (t, x, y, m, col, align, w) => { g.font = F(m, w); g.fillStyle = col || '#dcd9cf'; g.textAlign = align || 'center'; g.textBaseline = 'middle'; g.fillText(t, X(x), Y(y)); };
+  const rect = (x0, yT, x1, yB, col) => { g.fillStyle = col; g.fillRect(X(x0), Y(yT), K(x1 - x0), K(yT - yB)); };
+  const screw = (x, y, s) => {
+    const px = X(x), py = Y(y), rr = K(s || .0028);
+    g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.arc(px + rr * .25, py + rr * .25, rr * 1.15, 0, 7); g.fill();
+    g.fillStyle = r() < .2 ? '#6e4c30' : '#3d4246'; g.beginPath(); g.arc(px, py, rr, 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.18)'; g.beginPath(); g.arc(px - rr * .3, py - rr * .3, rr * .45, 0, 7); g.fill();
+    const a = r() * 3.14; g.strokeStyle = '#121416'; g.lineWidth = Math.max(1, rr * .35); g.beginPath(); g.moveTo(px - Math.cos(a) * rr * .8, py - Math.sin(a) * rr * .8); g.lineTo(px + Math.cos(a) * rr * .8, py + Math.sin(a) * rr * .8); g.stroke();
+  };
+  const plate = (x0, yT, x1, yB, col, o) => {
+    o = o || {}; const px = X(x0), py = Y(yT), pw = K(x1 - x0), ph = K(yT - yB);
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(px + K(.0015), py + K(.0015), pw, ph); // shadow
+    g.fillStyle = col; g.fillRect(px, py, pw, ph);
+    g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(px, py, pw, K(.0012)); g.fillRect(px, py, K(.0012), ph);
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(px, py + ph - K(.0012), pw, K(.0012)); g.fillRect(px + pw - K(.0012), py, K(.0012), ph);
+    if (o.wear !== 0) wearRect(g, r, px, py, pw, ph, K(.0026), (o.wear || 1) * .55, o.chips || CHIP_GREY);
+    if (o.screws !== false) { const d = .005; for (const [sx, sy] of [[x0 + d, yT - d], [x1 - d, yT - d], [x0 + d, yB + d], [x1 - d, yB + d]]) screw(sx, sy); }
+  };
+  // whole panel: blue-grey paint, speckle and grime
+  g.fillStyle = '#3d464e'; g.fillRect(0, 0, CW, CH);
+  speckle(g, r, CW, CH, CW * 14, 'rgba(255,255,255,.035)', 'rgba(0,0,0,.09)');
+  // knee and foot wells either side of the sticks, and between the panels
+  const well = (x0, x1, yT) => { const gr = g.createLinearGradient(0, Y(yT), 0, CH); gr.addColorStop(0, '#15181b'); gr.addColorStop(1, '#07080a'); g.fillStyle = gr; g.fillRect(X(x0), Y(yT), K(x1 - x0), CH - Y(yT)); };
+  well(-.105, .105, -.445); well(.465, .7, -.445);
+  // left A1 panel and the lower panels
+  plate(-.4, -.15, -.215, -.445, '#434c54'); plate(-.215, -.24, .047, -.43, '#46505a');
+  plate(-.4, -.452, -.11, -.62, '#3f4850'); plate(.11, -.47, .252, -.62, '#3f4850', { wear: 1.4 }); plate(.328, -.47, .46, -.62, '#3f4850', { wear: 1.4 });
+  plate(.705, -.25, .95, -.62, '#414a52'); plate(.49, -.19, .7, -.43, '#46505a');
+  // main flight panel (OR946 group) on the raised centre section
+  plate(.05, -.12, .487, -.35, '#4d5862', { wear: 1.3 });
+  // strip-speed unit
+  plate(.128, -.123, .422, -.19, '#56616a', { screws: false });
+  rect(STRIP.x0 - .002, STRIP.top + .002, STRIP.x1 + .002, STRIP.bot - .002, '#2a2f33');
+  rect(STRIP.x0, STRIP.top, STRIP.x1, STRIP.bot, '#0c0d0e');
+  rect(STRIP.x0, STRIP.mid, STRIP.x1, STRIP.low, '#3a3f43');
+  text('I.A.S. AND MACH', .275, -.1315, .0055, '#e4e2da', 'center', 600);
+  g.strokeStyle = IVORY; g.fillStyle = IVORY;
+  for (let v = 80; v <= 700; v += 10) { // speed scale, ticks every 10 kt (25 kt above 400)
+    if (v > 400 && v % 25) continue; const x = X(STRIP.x0 + iasPos(v) * (STRIP.x1 - STRIP.x0)), maj = v % 50 === 0;
+    g.lineWidth = Math.max(1, K(maj ? .0008 : .0005)); g.beginPath(); g.moveTo(x, Y(STRIP.mid)); g.lineTo(x, Y(STRIP.mid + (maj ? .0045 : .0025))); g.stroke();
+  }
+  for (const v of [100, 150, 200, 300, 400, 500, 600]) text(String(v), STRIP.x0 + iasPos(v) * (STRIP.x1 - STRIP.x0), -.1465, .0068, IVORY, 'center', 700);
+  { const x = X(STRIP.x0 + iasPos(272) * (STRIP.x1 - STRIP.x0)); g.fillStyle = '#d9781e'; g.beginPath(); g.arc(x, Y(-.1465), K(.0028), 0, 7); g.fill(); } // command speed bug
+  // glass of the strip, slightly scratched
+  g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(X(STRIP.x0), Y(STRIP.top), K(STRIP.x1 - STRIP.x0), K(.006));
+  for (let i = 0; i < 12; i++) { g.strokeStyle = `rgba(255,255,255,${.06 + r() * .1})`; g.lineWidth = 1; const x = X(STRIP.x0 + r() * .27), y = Y(STRIP.top - r() * .04); g.beginPath(); g.moveTo(x, y); g.lineTo(x + K(.005 + r() * .02), y + K((r() - .5) * .01)); g.stroke(); }
+  // the three square units and the altimeter column
+  plate(.054, -.195, .136, -.342, '#56616a', { screws: false, wear: .8 });
+  plate(.14, -.195, .272, -.342, '#56616a', { screws: false, wear: .8 });
+  plate(.276, -.195, .408, -.342, '#56616a', { screws: false, wear: .8 });
+  for (const x0 of [.054, .14, .276]) { rect(x0 + .02, -.336, x0 + .05, -.343, '#9da09a'); screw(x0 + .026, -.3395, .0018); screw(x0 + .044, -.3395, .0018); } // latch tabs
+  text('COMMAND', .075, -.2, .0035, '#d6d4cc'); text('TARGET', .115, -.2, .0035, '#d6d4cc');
+  rect(.067, -.203, .083, -.211, '#121314'); rect(.107, -.203, .123, -.211, '#121314');
+  // standard warning panel
+  plate(SWP.x0, SWP.top, SWP.x1, SWP.bot, '#1a1c1e', { screws: false, chips: CHIP_BLACK, wear: .6 });
+  CAPTIONS.forEach((t, i) => { const [x, y] = capPos(i); rect(x - .0115, y + .006, x + .0115, y - .006, '#222326'); rect(x - .0105, y + .005, x + .0105, y - .005, '#2d2a22'); text(t, x, y, .0042, '#7d7258', 'center', 700); });
+  g.save(); g.translate(X(SWP.x1 + .004), Y(-.27)); g.rotate(Math.PI / 2); g.font = F(.004); g.fillStyle = '#d6d4cc'; g.textAlign = 'center'; g.fillText('UNLOCK →', 0, 0); g.restore();
+  // armament select, toggles
+  plate(.41, -.336, .487, -.381, '#4a545d', { wear: 1.2 });
+  text('ARMAMENT', .4485, -.3405, .0038); text('SELECT', .4485, -.345, .0038);
+  text('RB', .4485, -.3505, .0042, '#e6e3da', 'center', 700); text('GUNS', .434, -.364, .0036, '#e6e3da', 'center', 700); text('OFF', .463, -.364, .0036, '#e6e3da', 'center', 700);
+  plate(.376, -.385, .487, -.43, '#4a545d', { wear: 1.6 });
+  ['SAFE', 'SIGHT', 'CAMERA', 'IRS'].forEach((t, i) => text(t, .39 + i * .025, -.42, .0034));
+  // UHF controller and the autopilot controller (black panels), placard card
+  plate(.054, -.353, .206, -.435, '#141517', { chips: CHIP_BLACK, wear: 1.5 });
+  text('U', .061, -.39, .0055, '#e2e0d8', 'center', 700); text('H', .061, -.398, .0055, '#e2e0d8', 'center', 700); text('F', .061, -.406, .0055, '#e2e0d8', 'center', 700);
+  ['3', '9', '6.'].forEach((t, i) => text(t, .11 + i * .034, -.358, .0048, '#e2e0d8'));
+  text('MANUAL', .124, -.374, .0036, '#e2e0d8');
+  { const cx = X(.093), cy = Y(-.405), rr = K(.019); g.font = F(.0034, 700); g.fillStyle = '#e2e0d8'; g.textAlign = 'center';
+    ['G', 'M', '1', '2', '3', '18', '17', '16', '15'].forEach((t, i) => { const a = (-110 + i * 24) * D2R; g.fillText(t, cx + Math.sin(a) * rr, cy - Math.cos(a) * rr); }); }
+  text('T/R', .147, -.392, .0034, '#e2e0d8'); text('OFF', .147, -.398, .0034, '#e2e0d8'); text('T/R+G', .19, -.392, .0034, '#e2e0d8'); text('ADF', .19, -.398, .0034, '#e2e0d8');
+  text('VOL', .168, -.43, .0034, '#e2e0d8');
+  rect(.083, -.439, .202, -.458, '#cfcdc4');
+  g.strokeStyle = '#555'; g.lineWidth = 1; for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(X(.083 + i * .0238), Y(-.439)); g.lineTo(X(.083 + i * .0238), Y(-.458)); g.stroke(); }
+  for (let j = 1; j < 3; j++) { g.beginPath(); g.moveTo(X(.083), Y(-.439 - j * .0063)); g.lineTo(X(.202), Y(-.439 - j * .0063)); g.stroke(); }
+  wearRect(g, r, X(.083), Y(-.439), K(.119), K(.019), K(.002), .6, ['#a9a79e', '#8f8c82']);
+  plate(.21, -.353, .372, -.462, '#121315', { chips: CHIP_BLACK, wear: 1.3 });
+  [['CLIMB', .232], ['HEIGHT HDNG', .27], ['ATTITUDE', .31], ['TRACK GLIDE', .347]].forEach(([t, x]) => text(t, x, -.36, .0034, '#e4e2da', 'center', 700));
+  text('MODE', .232, -.402, .003, '#e4e2da'); text('SUPPLIES', .315, -.413, .003, '#e4e2da'); text('STAB', .359, -.404, .003, '#e4e2da'); text('MASTER', .359, -.432, .003, '#e4e2da'); text('RV3', .218, -.392, .003, '#e4e2da');
+  g.strokeStyle = '#e4e2da'; g.lineWidth = Math.max(1, K(.0012)); g.beginPath(); g.arc(X(.29), Y(-.445), K(.028), -2.1, -1.04); g.stroke(); // trim indicator arc
+  for (let i = -3; i <= 3; i++) { const a = -1.57 + i * .17; g.beginPath(); g.moveTo(X(.29) + Math.cos(a) * K(.026), Y(-.445) + Math.sin(a) * K(.026)); g.lineTo(X(.29) + Math.cos(a) * K(.031), Y(-.445) + Math.sin(a) * K(.031)); g.stroke(); }
+  // centre pedestal top: lamp strip and striped handle further down
+  rect(.256, -.465, .326, -.62, '#4a535b'); wearRect(g, r, X(.256), Y(-.465), K(.07), K(.155), K(.003), 1.4, CHIP_GREY);
+  rect(.271, -.49, .311, -.57, '#101113');
+  for (let i = 0; i < 12; i++) { const x = .278 + (i % 2) * .018, y = -.497 - Math.floor(i / 2) * .012; rect(x - .006, y + .004, x + .006, y - .004, '#3a3b38'); rect(x - .005, y + .003, x + .005, y - .003, '#55564f'); }
+  for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#111' : '#e0b52a'; g.beginPath(); const y0 = Y(-.585), x0 = X(.276); g.moveTo(x0 + K(i * .005), y0); g.lineTo(x0 + K(i * .005 + .005), y0); g.lineTo(x0 + K(i * .005), y0 + K(.012)); g.lineTo(x0 + K(i * .005 - .005), y0 + K(.012)); g.fill(); }
+  // gear indicator, fire and reheat lamp housings, labels
+  plate(-.282, -.262, -.222, -.33, '#2a2e31', { screws: false, chips: CHIP_BLACK });
+  text('U/C', -.252, -.267, .0034); for (const [x, y] of [[-.252, -.282], [-.267, -.31], [-.237, -.31]]) { rect(x - .009, y + .009, x + .009, y - .009, '#151617'); text('UP', x, y, .0035, '#5a2a22', 'center', 700); }
+  text('FIRE', -.31, -.405, .0036); text('REHEAT', -.161, -.302, .0032);
+  for (const x of [-.33, -.29]) rect(x - .017, -.408, x + .017, -.426, '#1b1a19');
+  for (const x of [-.19, -.132]) rect(x - .013, -.2965, x + .013, -.308, '#1b1a19');
+  // oxygen flow "doll's eyes"
+  rect(-.17, -.26, -.1, -.286, '#1d1f21'); text('OXY FLOW', -.135, -.255, .0034);
+  for (const x of [-.152, -.118]) { g.fillStyle = '#0c0c0c'; g.beginPath(); g.arc(X(x), Y(-.273), K(.0085), 0, 7); g.fill(); }
+  text('RAM AIR TEMP', -.074, -.421, .0031);
+  // knob and switch panels below (painted detail; the bigger knobs are 3D)
+  const switchRow = (x0, y, n, dx, lbls) => { for (let i = 0; i < n; i++) { const x = x0 + i * dx; g.fillStyle = '#1b1d1f'; g.beginPath(); g.arc(X(x), Y(y), K(.0045), 0, 7); g.fill(); g.fillStyle = '#7e8488'; g.beginPath(); g.arc(X(x), Y(y), K(.0028), 0, 7); g.fill(); if (lbls) text(lbls[i % lbls.length], x, y + .009, .003); } };
+  switchRow(-.38, -.475, 6, .045, ['GEN', 'BATT', 'PUMP', 'FEED', 'IGN', 'RELIGHT']); switchRow(-.38, -.53, 6, .045, ['NAV', 'TAXI', 'LAND', 'ANTI-COL', 'PITOT', 'CAB']);
+  switchRow(.125, -.49, 3, .045, ['RADAR', 'STBY', 'TEST']); switchRow(.125, -.54, 3, .045, ['I.F.F.', 'MODE', 'CODE']);
+  switchRow(.345, -.49, 3, .045, ['FLAP', 'AIRBRK', 'TRIM']); switchRow(.345, -.54, 3, .045, ['PRESS', 'TEMP', 'DEMIST']);
+  switchRow(.725, -.36, 5, .045, ['STBY', 'GEN', 'COMP', 'RAD', 'LIGHTS']); switchRow(.725, -.42, 5, .045, ['FUEL', 'XFER', 'VENT', 'TANKS', 'DUMP']);
+  switchRow(.505, -.41, 4, .05, ['RAD', 'GAIN', 'SCAN', 'HT']);
+  for (let i = 0; i < 5; i++) { const x = -.39 + r() * .25, y = -.56 - r() * .05; rect(x, y, x + .03 + r() * .04, y - .012 - r() * .02, '#202325'); }
+  // instruments
+  for (const gd of GAUGES) drawDial(g, X(gd.x), Y(gd.y), K(gd.r), gd, r, K);
+  // wear over the whole panel: grime, scuffs and chipped edges of the cut-outs
+  grime(g, r, 0, 0, CW, CH, 18);
+  for (let i = 0; i < 90; i++) { const x = r() * CW, y = r() * CH; chip(g, r, x, y, K(.0005 + r() * r() * .0025), CHIP_GREY); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(4, aniso); return t;
+}
+
+function drawDial(g, cx, cy, R, gd, r, K) {
+  const kind = gd.k, base = kind.replace(/[12]$/, '');
+  g.save(); g.translate(cx, cy);
+  if (kind === 'ai946' || kind === 'nav946') { // square OR946 units: a recessed round window
+    g.fillStyle = '#20252a'; g.beginPath(); g.arc(0, 0, R * 1.1, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = R * .04; g.stroke();
+    g.fillStyle = '#0d0e0f'; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill();
+    if (kind === 'ai946') { // fixed index at the top, bank and heading-error marks below
+      g.fillStyle = '#ecebe5'; g.beginPath(); g.moveTo(0, -R * 1.02); g.lineTo(-R * .06, -R * 1.18); g.lineTo(R * .06, -R * 1.18); g.fill();
+      g.fillStyle = '#5b6670'; g.fillRect(-R * .5, -R * 1.42, R, R * .22); g.fillStyle = '#0a0a0a'; g.fillRect(-R * .45, -R * 1.39, R * .9, R * .16); // slip-ball housing
+      g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(-R * .45, -R * 1.39, R * .9, R * .03);
+      g.strokeStyle = '#ddd'; g.lineWidth = R * .015; g.beginPath(); g.moveTo(-R * .12, -R * 1.42); g.lineTo(-R * .12, -R * 1.2); g.moveTo(R * .12, -R * 1.42); g.lineTo(R * .12, -R * 1.2); g.stroke();
+      g.fillStyle = '#c2621a'; g.beginPath(); g.arc(R * 1.02, -R * 1.02, R * .09, 0, 7); g.fill(); g.fillStyle = 'rgba(255,220,160,.4)'; g.beginPath(); g.arc(R * .99, -R * 1.05, R * .035, 0, 7); g.fill();
+    } else {
+      g.fillStyle = '#ecebe5'; g.beginPath(); g.moveTo(0, -R * 1.0); g.lineTo(-R * .07, -R * 1.15); g.lineTo(R * .07, -R * 1.15); g.fill(); // lubber triangle
+      g.font = `600 ${R * .1}px Arial, sans-serif`; g.fillStyle = '#d6d4cc'; g.textAlign = 'center';
+      g.fillText('RANGE N.M.', -R * .95, -R * 1.25); g.fillText('BEAM', R * .95, -R * 1.25); g.fillText('GLIDE', R * 1.05, -R * .65); g.fillText('COMP/DG', -R * 1.0, -R * .92);
+      g.fillStyle = '#121314'; g.fillRect(-R * 1.25, -R * 1.18, R * .6, R * .2); // range counter window (digits drawn live)
+      const flag = (x, y) => { g.fillStyle = '#121314'; g.fillRect(x, y, R * .22, R * .26); for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#111' : '#cfcac0'; g.fillRect(x + R * .03, y + R * .03 + i * R * .05, R * .16, R * .05); } };
+      flag(R * .85, -R * 1.2); flag(R * .95, -R * .58);
+      g.fillStyle = '#121314'; g.fillRect(-R * 1.2, -R * .85, R * .14, R * .3); g.fillStyle = '#d6d4cc'; g.fillRect(-R * 1.17, -R * .72, R * .08, R * .12); // COMP/DG switch
+      g.fillStyle = '#2b2720'; g.fillRect(-R * 1.25, R * .78, R * .24, R * .24); g.fillStyle = '#a89b72'; g.font = `700 ${R * .14}px Arial`; g.fillText('K', -R * 1.13, R * .95);
+      g.fillStyle = '#d6d4cc'; g.font = `600 ${R * .09}px Arial`; g.fillText('HDG', -R * 1.0, R * 1.28); g.fillText('SYN', R * 1.05, R * 1.28); g.fillText('I L S', 0, R * 1.3);
+    }
+    g.restore(); return;
+  }
+  // round instruments: square flange with screws, black bezel, black face, ivory markings
+  const fl = R * 1.22;
+  g.fillStyle = '#1c1f22'; g.fillRect(-fl, -fl, fl * 2, fl * 2);
+  g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(-fl, -fl, fl * 2, R * .05);
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { g.fillStyle = '#3a3f43'; g.beginPath(); g.arc(sx * fl * .8, sy * fl * .8, R * .07, 0, 7); g.fill(); g.strokeStyle = '#111'; g.lineWidth = R * .02; g.beginPath(); g.moveTo(sx * fl * .8 - R * .05, sy * fl * .8); g.lineTo(sx * fl * .8 + R * .05, sy * fl * .8); g.stroke(); }
+  for (let i = 0; i < 5; i++) chip(g, r, (r() - .5) * fl * 2, (r() < .5 ? -1 : 1) * fl * (.85 + r() * .15), R * (.03 + r() * .06), CHIP_BLACK);
+  g.fillStyle = '#090a0b'; g.beginPath(); g.arc(0, 0, R * 1.1, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = R * .04; g.beginPath(); g.arc(0, 0, R * 1.07, 3.6, 5.2); g.stroke();
+  g.fillStyle = '#111214'; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill();
+  if (kind === 'aiS' || kind === 'hdgS') { g.restore(); return; } // moving faces drawn by their own meshes
+  g.strokeStyle = IVORY; g.fillStyle = IVORY; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineCap = 'butt';
+  const tick = (deg, len, w) => { const a = deg * D2R; g.lineWidth = Math.max(1, w); g.beginPath(); g.moveTo(Math.sin(a) * R * .93, -Math.cos(a) * R * .93); g.lineTo(Math.sin(a) * R * (.93 - len), -Math.cos(a) * R * (.93 - len)); g.stroke(); };
+  const label = (deg, txt, rr, size) => { const a = deg * D2R; g.font = `700 ${R * (size || .2)}px "Arial Narrow", Arial, sans-serif`; g.fillText(txt, Math.sin(a) * R * (rr || .64), -Math.cos(a) * R * (rr || .64)); };
+  const title = (t, y, s) => { g.font = `600 ${R * (s || .12)}px "Arial Narrow", Arial, sans-serif`; g.fillStyle = '#bdb9ab'; g.fillText(t, 0, R * (y || .38)); g.fillStyle = IVORY; };
+  const redArc = (a0, a1) => { g.strokeStyle = '#c4361f'; g.lineWidth = R * .07; g.beginPath(); g.arc(0, 0, R * .89, (a0 - 90) * D2R, (a1 - 90) * D2R); g.stroke(); g.strokeStyle = IVORY; };
+  if (base === 'asiS') { for (let v = 0; v <= 800; v += 20) tick(SCALE.asi(v), v % 100 ? .08 : .15, R * (v % 100 ? .02 : .035)); for (let v = 100; v <= 800; v += 100) label(SCALE.asi(v), v / 10, .62, .17); title('KNOTS'); }
+  if (base === 'vsi') {
+    for (const v of [-6000, -4000, -2000, -1000, -500, 0, 500, 1000, 2000, 4000, 6000]) tick(SCALE.vsi(v), .14, R * .03);
+    for (const v of [1, 2, 4, 6]) { label(SCALE.vsi(v * 1000), v, .63, .19); label(SCALE.vsi(-v * 1000), v, .63, .19); } label(-90, '0', .63, .21);
+    g.font = `700 ${R * .2}px Arial`; g.fillText('UP', R * .05, -R * .05);
+  }
+  if (base === 'alt946' || base === 'altS') {
+    for (let i = 0; i < 50; i++) tick(i * 7.2, i % 5 ? .07 : .15, R * (i % 5 ? .02 : .035));
+    for (let i = 0; i < 10; i++) label(i * 36, i, .7, .22);
+    if (base === 'alt946') { g.fillStyle = '#0a0a0a'; g.fillRect(-R * .3, R * .42, R * .6, R * .2); g.font = `700 ${R * .16}px "Arial Narrow", Arial`; g.fillStyle = IVORY; g.fillText('1005', 0, R * .53); }
+    else { title('ALT', -.3, .16); g.font = `600 ${R * .1}px Arial`; g.fillStyle = '#bdb9ab'; g.fillText('1015', R * .1, R * .3); }
+  }
+  if (base === 'rpm') { for (let v = 0; v <= 110; v += 5) tick(SCALE.rpm(v), v % 10 ? .08 : .15, R * .028); for (let v = 0; v <= 100; v += 20) label(SCALE.rpm(v), v / 10, .62, .19); redArc(SCALE.rpm(101), SCALE.rpm(110)); title('PER CENT', .32, .11); title('R.P.M. No.' + kind.slice(-1), .48, .11); }
+  if (base === 'jpt') { for (let v = 0; v <= 1000; v += 50) tick(SCALE.jpt(v), v % 100 ? .08 : .15, R * .028); for (let v = 200; v <= 1000; v += 200) label(SCALE.jpt(v), v / 100, .62, .19); redArc(SCALE.jpt(720), SCALE.jpt(1000)); title('°C ×100', .35, .11); title('J.P.T. ' + kind.slice(-1), .5, .11); }
+  if (base === 'fuel') { for (let v = 0; v <= 30; v++) tick(SCALE.fuel(v), v % 2 ? .07 : .14, R * .025); for (let v = 0; v <= 28; v += 4) label(SCALE.fuel(v), v, .62, .17); title('MAIN', -.3, .16); title('LB×100', .4, .11); }
+  if (base === 'psi') { for (let v = 0; v <= 5; v += .5) tick(SCALE.psi(v), v % 1 ? .08 : .16, R * .03); for (let v = 1; v <= 5; v++) label(SCALE.psi(v), v, .6, .22); title('P.S.I. ×1000', .38, .12); title(gd.t || '', .62, .11); }
+  if (base === 'temp') { for (let v = -50; v <= 150; v += 10) tick(SCALE.temp(v), v % 50 ? .07 : .15, R * .028); for (const v of [-50, 0, 50, 100, 150]) label(SCALE.temp(v), v, .6, .16); title('°C', .4, .14); }
+  if (base === 'g') { for (let v = -4; v <= 8; v++) tick(SCALE.g(v), .14, R * .03); for (const v of [-4, 0, 4, 8]) label(SCALE.g(v), v, .62, .2); title('G', .4); }
+  if (base === 'clock') { for (let i = 0; i < 60; i++) tick(i * 6, i % 5 ? .06 : .14, R * (i % 5 ? .02 : .04)); for (let i = 1; i <= 12; i++) label(i * 30, i, .68, .18); }
+  if (base === 'tail') { // tailplane angle: static needle painted on
+    for (let d = -60; d <= 60; d += 10) tick(d, d % 30 ? .08 : .15, R * .03); label(-60, 'DN', .6, .15); label(60, 'UP', .6, .15); title('TAIL', .4, .15);
+    g.strokeStyle = IVORY; g.lineWidth = R * .07; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.sin(-8 * D2R) * R * .85, -Math.cos(-8 * D2R) * R * .85); g.stroke();
+  }
+  if (base === 'temp') { g.strokeStyle = IVORY; g.lineWidth = R * .07; const a = SCALE.temp(12) * D2R; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.sin(a) * R * .85, -Math.cos(a) * R * .85); g.stroke(); }
+  // aged glass: a soft reflection
+  const gr = g.createLinearGradient(-R, -R, R * .3, R * .3); gr.addColorStop(0, 'rgba(255,255,255,.09)'); gr.addColorStop(.5, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill();
+  g.restore();
+}
+
+/* ---- moving parts ---- */
+const needleMat = cpMat(0xf1ecdc), needleMat2 = cpMat(0xffb21a), hubMat = cpMat(0x0c0c0c);
+function needle(gd, len, w, mat, dz) {
+  const geo = new THREE.PlaneGeometry(w, len * 1.18); geo.translate(0, len * .41, 0);
+  const m = cpAdd(geo, mat || needleMat, gd.x, gd.y, DF + .004 + (dz || 0), 0, 0, 0, null, { dyn: true, ro: -8 }); return m;
+}
+function canvasTex(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+const aiTex = canvasTex(256, 256), aiSTex = canvasTex(128, 128), altCnt = canvasTex(128, 40), rngCnt = canvasTex(96, 32);
+function compassCard(S, nav) {
+  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), u = S / 512; g.translate(S / 2, S / 2);
+  g.fillStyle = '#0f1011'; g.beginPath(); g.arc(0, 0, 254 * u, 0, 7); g.fill();
+  g.strokeStyle = g.fillStyle = IVORY; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let d = 0; d < 360; d += 5) { const a = d * D2R, l = (d % 30 ? (d % 10 ? 14 : 22) : 34) * u; g.lineWidth = (d % 10 ? 3 : 5) * u; g.beginPath(); g.moveTo(Math.sin(a) * 244 * u, -Math.cos(a) * 244 * u); g.lineTo(Math.sin(a) * (244 * u - l), -Math.cos(a) * (244 * u - l)); g.stroke(); }
+  for (let d = 0; d < 360; d += 30) { g.save(); g.rotate(d * D2R); g.font = `700 ${44 * u}px "Arial Narrow", Arial, sans-serif`; g.fillText({ 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[d] || d / 10, 0, -180 * u); g.restore(); }
+  for (const d of [45, 135, 225, 315]) { const a = d * D2R; g.fillRect(Math.sin(a) * 150 * u - 10 * u, -Math.cos(a) * 150 * u - 3 * u, 20 * u, 6 * u); }
+  if (nav) { g.save(); g.rotate(205 * D2R); g.fillStyle = '#f2efe6'; g.beginPath(); g.moveTo(0, -238 * u); g.lineTo(-16 * u, -206 * u); g.lineTo(16 * u, -206 * u); g.fill(); g.restore(); } // selected-course arrowhead
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function machTape() {
+  const W = CPQ ? 1024 : 2048, H = 64, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  g.fillStyle = '#0c0d0e'; g.fillRect(0, 0, W, H); g.strokeStyle = g.fillStyle = IVORY; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let i = 1; i <= Math.round(MACH_MAX * 20); i++) { const m = i / 20, x = m / MACH_MAX * W, maj = i % 2 === 0; g.lineWidth = maj ? 3 : 2; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, maj ? 16 : 9); g.stroke();
+    if (maj && m >= .3) { const txt = m < 1 ? '·' + Math.round(m * 10) : m.toFixed(1).replace('.', '·'); g.font = `700 ${W / 52}px "Arial Narrow", Arial, sans-serif`; g.fillText(txt, x, 40); if (i === 40) { g.lineWidth = 2.5; g.strokeRect(x - W / 60, 24, W / 30, 32); } } }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(MACH_SPAN / MACH_MAX, 1); return t;
+}
+function pointerTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.strokeStyle = '#f2efe6'; g.lineWidth = 7; g.beginPath(); g.arc(32, 32, 22, 0, 7); g.stroke(); g.fillStyle = '#f2efe6'; g.fillRect(6, 28, 52, 8); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+function lightBarTex() { // the tank lights on the coaming: WG PRT ... WG STB
+  const c = document.createElement('canvas'); c.width = 512; c.height = 64; const g = c.getContext('2d'), r = rng(5);
+  g.fillStyle = '#4c555c'; g.fillRect(0, 0, 512, 64); wearRect(g, r, 0, 0, 512, 64, 4, 1, CHIP_GREY);
+  ['WG|PRT', 'FLP|PRT', 'OW|PRT', 'VEN', 'OW|STB', 'FLP|STB', 'WG|STB'].forEach((t, i) => { const x = 14 + i * 68; g.fillStyle = '#1c1f1d'; g.fillRect(x, 8, 58, 48); g.fillStyle = '#273027'; g.fillRect(x + 3, 11, 52, 42); g.fillStyle = '#7f927d'; g.font = '700 16px Arial'; g.textAlign = 'center'; const p = t.split('|'); p.forEach((s, j) => g.fillText(s, x + 29, 32 + (j - (p.length - 1) / 2) * 17 + 5)); });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function screenTex() { // dark, slightly brown radar screen with a reflection
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(60, 70, 5, 64, 64, 90); gr.addColorStop(0, '#3a2a22'); gr.addColorStop(1, '#0c0908'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = 'rgba(255,240,220,.18)'; g.beginPath(); g.ellipse(40, 90, 26, 10, -.5, 0, 7); g.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function holeTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 40, 2, 32, 36, 44); gr.addColorStop(0, '#020202'); gr.addColorStop(1, '#141618'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+
+const cpMats = {};
+const cpDyn = { needles: [], cards: [], lamps: {}, glows: {}, vs: 0, lastY: 0, g: 1, slip: 0, fuel: 24, prevF: new THREE.Vector3(0, 0, -1), altK: -1, rngK: -1, frame: 0 };
+function buildCockpitT5() {
+  for (const m of cpRoot.children) { if (m.geometry) m.geometry.dispose(); }
+  cpRoot.clear(); cpDyn.needles = []; cpDyn.cards = []; cpDyn.lamps = {}; cpDyn.glows = {}; cpDyn.sticks = []; cpDyn.altK = cpDyn.rngK = -1;
+  fitCockpit();
+  if (!cpMats.panel) {
+    Object.assign(cpMats, {
+      black: cpMat(0xffffff, { map: wornTex(512, '#17191b', CHIP_BLACK, 31, .09) }),
+      grey: cpMat(0xffffff, { map: wornTex(512, '#4a545d', CHIP_GREY, 32, .07) }),
+      console: cpMat(0xffffff, { map: wornTex(512, '#2a2e32', CHIP_BLACK, 33, .06) }),
+      leather: cpMat(0xffffff, { map: leatherTex() }),
+      stripe: cpMat(0xffffff, { map: stripeTex('#141414', '#c9b48a') }),
+      strap: cpMat(0xb8a882), metal: cpMat(0xa3a8ab), knob: cpMat(0x151617), dark: cpMat(0x26292c), darker: cpMat(0x141618),
+      white: cpMat(0xd9d8d0), red: cpMat(0xa8261c), brass: cpMat(0xa88a4a), olive: cpMat(0x4a4f3c),
+      screen: cpMat(0xffffff, { map: screenTex() }), hole: cpMat(0xffffff, { map: holeTex() }), bar: cpMat(0xffffff, { map: lightBarTex() }),
+      glass: new THREE.MeshBasicMaterial({ color: 0xcfe6e0, transparent: true, opacity: .13, depthWrite: false, side: THREE.DoubleSide })
+    });
+  }
+  const M = cpMats, Box = (w, h, d) => new THREE.BoxGeometry(w, h, d), Cyl = (a, b, h, n) => new THREE.CylinderGeometry(a, b, h, n || 12);
+  const knobZ = (x, y, rad, h, mat, n) => cpAdd(Cyl(rad, rad * .92, h, n || 14), mat || M.knob, x, y, DF + h / 2 + .001, Math.PI / 2);
+  // instrument panel face: the default panel outline from CP.PB up, with the instruments painted on
+  const shp = new THREE.Shape(); shp.moveTo(DL, CP.PB); for (const [x, y] of DPROF) shp.lineTo(x, y); shp.lineTo(DR, CP.PB); shp.closePath();
+  const pg = new THREE.ShapeGeometry(shp), pos = pg.attributes.position, uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) { uv[i * 2] = (pos.getX(i) - DL) / (DR - DL); uv[i * 2 + 1] = (pos.getY(i) - CP.PB) / (DC - CP.PB); }
+  pg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  const old = M.panel && M.panel.map; if (old) old.dispose();
+  M.panel = cpMat(0xffffff, { map: drawPanelTexture() });
+  cpAdd(pg, M.panel, 0, 0, DF + .002);
+  // coaming: worn black shroud along the top of the panels, deeper and padded over the centre
+  for (let i = 1; i < DPROF.length; i++) {
+    // kept shallow over the centre so the shroud doesn't hide the top of the strip-speed window from the pilot's eye
+    const [x0, y0] = DPROF[i - 1], [x1, y1] = DPROF[i], len = Math.hypot(x1 - x0, y1 - y0), d = i === 5 ? .06 : .085;
+    cpAdd(Box(len + .006, .014, d + .1), M.black, (x0 + x1) / 2, (y0 + y1) / 2 + .005, DF + d / 2 - .05, 0, 0, Math.atan2(y1 - y0, x1 - x0), null, { uv: 3 });
+  }
+  cpAdd(Cyl(.012, .012, .3, 10), M.black, .275, -.105, DF - .03, 0, 0, Math.PI / 2, null, { uv: 3 }); // padded roll along the top, beyond the lights
+  cpAdd(Box(.17, .022, .026), M.bar, .23, -.103, DF + .022); // tank lights sitting on the shroud
+  // strip-speed unit: hood over the window and a shelf below
+  cpAdd(Box(.3, .006, .03), M.grey, .275, -.1255, DF + .015, 0, 0, 0, null, { uv: 4 });
+  cpAdd(Box(.3, .006, .035), M.grey, .275, -.192, DF + .0175, 0, 0, 0, null, { uv: 4 });
+  for (const x of [.127, .423]) cpAdd(Box(.006, .07, .03), M.grey, x, -.158, DF + .015, 0, 0, 0, null, { uv: 4 });
+  // OR946 units stand slightly proud of the panel: frames round them
+  for (const [x0, x1] of [[.054, .136], [.14, .272], [.276, .408]]) {
+    cpAdd(Box(x1 - x0, .004, .012), M.grey, (x0 + x1) / 2, -.195, DF + .006, 0, 0, 0, null, { uv: 4 });
+    cpAdd(Box(x1 - x0, .004, .012), M.grey, (x0 + x1) / 2, -.342, DF + .006, 0, 0, 0, null, { uv: 4 });
+  }
+  // radar display at the top left: round housing, square bezel, rubber visor
+  cpAdd(Cyl(.096, .096, .07, 28), M.black, -.13, -.15, DF + .035, Math.PI / 2, 0, 0, null, { uv: 3 });
+  cpAdd(new THREE.TorusGeometry(.093, .007, 6, 28), M.black, -.13, -.15, DF + .071, 0, 0, 0, null, { uv: 3 });
+  cpAdd(Box(.112, .1, .016), M.grey, -.13, -.155, DF + .078, 0, 0, 0, null, { uv: 4 });
+  for (const [w, h, x, y] of [[.1, .008, 0, .046], [.1, .008, 0, -.046], [.008, .1, -.05, 0], [.008, .1, .05, 0]]) cpAdd(Box(w, h, .03), M.knob, -.13 + x, -.155 + y, DF + .1);
+  cpAdd(new THREE.PlaneGeometry(.088, .082), M.screen, -.13, -.155, DF + .0865);
+  cpAdd(Cyl(.007, .007, .02, 10), M.knob, -.215, -.2, DF + .08, Math.PI / 2); cpAdd(Cyl(.006, .006, .012, 10), M.knob, -.045, -.205, DF + .08, Math.PI / 2);
+  // gyro gunsight on the coaming in front of the pilot, with its reflector glass
+  cpAdd(Box(.088, .075, .12), M.black, .012, -.141, DF + .064, 0, 0, 0, null, { uv: 3 });
+  cpAdd(Box(.06, .045, .004), M.dark, .012, -.135, DF + .125);
+  cpAdd(new THREE.CircleGeometry(.018, 20), M.knob, .006, -.136, DF + .128); cpAdd(Box(.026, .004, .003), M.white, .006, -.136, DF + .13, 0, 0, .3);
+  for (const s of [-1, 1]) { cpAdd(Cyl(.009, .009, .025, 12), M.knob, .012 + s * .056, -.118, DF + .1, 0, 0, Math.PI / 2); cpAdd(Cyl(.004, .004, .02, 8), M.metal, .012 + s * .04, -.1, DF + .06); }
+  cpAdd(Box(.003, .055, .003), M.metal, -.02, -.08, DF + .09, -.35); cpAdd(Box(.003, .055, .003), M.metal, .044, -.08, DF + .09, -.35);
+  const glass = cpAdd(new THREE.PlaneGeometry(.07, .058), M.glass, .012, -.075, DF + .095, -.35, 0, 0, null, { dyn: true, ro: 20 });
+  cpAdd(Box(.03, .025, .03), M.red, .075, -.112, DF + .085); cpAdd(Cyl(.011, .011, .012, 14), M.metal, .1, -.112, DF + .1, Math.PI / 2); cpAdd(Cyl(.007, .007, .014, 10), M.red, .1, -.112, DF + .101, Math.PI / 2);
+  // instructor's big radar visor over the right of the coaming, and a smaller hood further right
+  { const h = new THREE.Group(); h.position.set(.565, -.072, DF + .1); h.rotation.set(-.15, -.05, 0); cpRoot.add(h);
+    cpAdd(Box(.25, .095, .2), M.black, 0, 0, 0, 0, 0, 0, h, { uv: 3 });
+    for (const x of [-.062, .062]) cpAdd(new THREE.PlaneGeometry(.108, .078), M.hole, x, .002, .1005, 0, 0, 0, h);
+    cpAdd(Box(.006, .085, .01), M.black, 0, 0, .098, 0, 0, 0, h, { uv: 3 });
+    h.userData.merge = true; }
+  cpAdd(Box(.23, .065, .09), M.black, .565, -.15, DF + .045, 0, 0, 0, null, { uv: 3 }); // its mounting on the coaming
+  cpAdd(Box(.1, .085, .1), M.black, .81, -.207, DF + .05, 0, 0, 0, null, { uv: 3 }); cpAdd(new THREE.PlaneGeometry(.084, .07), M.hole, .81, -.207, DF + .1005);
+  // knobs and switches in 3D
+  knobZ(.066, -.29, .0055, .012); knobZ(.29, -.333, .0065, .012); knobZ(.398, -.333, .0065, .012); cpAdd(Box(.02, .01, .008), M.dark, .342, -.336, DF + .005); // alt setting, HDG, SYN, ILS
+  for (const [x, y] of [[.11, -.367], [.144, -.367], [.178, -.367], [.084, -.367]]) knobZ(x, y, .0075, .014);
+  knobZ(.093, -.405, .013, .016); knobZ(.093, -.405, .006, .026, M.metal); knobZ(.168, -.405, .009, .014); knobZ(.168, -.423, .005, .012);
+  knobZ(.4485, -.358, .012, .018, M.knob, 8); cpAdd(Box(.003, .016, .003), M.white, .4485, -.355, DF + .02);
+  [[.232, 1], [.264, 1], [.278, 1], [.31, 1], [.34, 1], [.354, 1]].forEach(([x]) => cpAdd(Box(.0125, .022, .009), M.white, x, -.378, DF + .005));
+  knobZ(.232, -.41, .005, .006, M.dark); knobZ(.315, -.42, .005, .006, M.dark);
+  const toggle = (x, y, a) => { knobZ(x, y, .004, .005, M.metal); cpAdd(Cyl(.0015, .002, .018, 6), M.metal, x, y + Math.sin(a || .5) * .008, DF + .011, (a || .5) + Math.PI / 2 - 1.2); };
+  toggle(.359, -.413); toggle(.359, -.44); for (let i = 0; i < 4; i++) toggle(.39 + i * .025, -.405, i % 2 ? .7 : .4);
+  for (const [x, y] of [[-.36, -.475], [-.27, -.475], [-.18, -.53], [.17, -.49], [.39, -.54], [.77, -.36], [.86, -.42]]) toggle(x, y, .45);
+  // the knurled knob on top of the centre pedestal, the pedestal, brass caps
+  cpAdd(Box(.07, .45, .07), M.grey, .291, -.72, DF + .035, 0, 0, 0, null, { uv: 4 });
+  cpAdd(Cyl(.011, .011, .028, 16), M.white, .291, -.463, DF + .025, Math.PI / 2); cpAdd(Cyl(.007, .007, .024, 10), M.knob, .291, -.463, DF + .012, Math.PI / 2);
+  for (const x of [.283, .3]) knobZ(x, -.578, .005, .006, M.brass);
+  // side consoles and canopy sills
+  cpAdd(Box(.16, .3, .95), M.console, DL + .07, -.6, -.2, 0, 0, 0, null, { uv: 3 });
+  cpAdd(Box(.15, .3, .95), M.console, DR - .07, -.6, -.2, 0, 0, 0, null, { uv: 3 });
+  for (const x of [DL, DR]) cpAdd(Box(.09, .025, DBK - DF + .1), M.grey, x + (x === DL ? -.03 : .03), DSILL, (DF + DBK) / 2, 0, 0, 0, null, { uv: 3 });
+  for (let i = 0; i < 6; i++) { // silver knobs on the consoles, like the oxygen and fuel cocks in the photos
+    cpAdd(Cyl(.012, .012, .035, 12), M.metal, DL + .045 + (i % 2) * .06, -.435, .05 + Math.floor(i / 2) * .09, 0, 0, Math.PI / 2);
+    cpAdd(Cyl(.012, .012, .035, 12), M.metal, DR - .1 + (i % 2) * .05, -.435, -.25 + Math.floor(i / 2) * .09);
+  }
+  for (let i = 0; i < 5; i++) cpAdd(Box(.05, .004, .07), M.darker, DL + .07, -.448, -.42 + i * .11);
+  // throttles on the left console
+  cpDyn.thr = [];
+  for (let i = 0; i < 2; i++) {
+    const p = new THREE.Group(); p.position.set(DL + .045 + i * .045, -.45, -.18); cpRoot.add(p);
+    cpAdd(Box(.016, .16, .02), M.metal, 0, .08, 0, 0, 0, 0, p); cpAdd(Box(.03, .045, .045), M.knob, 0, .165, 0, 0, 0, 0, p);
+    cpDyn.thr.push(p);
+  }
+  // two control columns with Lightning grips, rubber boots and taped columns
+  for (const sx of [0, CP.seatX]) {
+    const s = new THREE.Group(); s.position.set(sx, -.95, -.33); cpRoot.add(s);
+    cpAdd(Cyl(.013, .019, .42, 10), M.dark, 0, .21, 0, 0, 0, 0, s);
+    cpAdd(Cyl(.03, .07, .13, 14), M.darker, 0, .065, 0, 0, 0, 0, s); // rubber boot
+    cpAdd(Cyl(.022, .02, .1, 12), M.knob, 0, .38, 0, 0, 0, 0, s); // black tape
+    const gp = new THREE.Group(); gp.position.set(0, .47, -.008); gp.rotation.x = -.12; s.add(gp);
+    cpAdd(Box(.034, .1, .036), M.metal, 0, .02, 0, 0, 0, 0, gp);
+    cpAdd(Box(.05, .012, .012), M.metal, 0, .077, 0, 0, 0, 0, gp); cpAdd(Box(.012, .03, .012), M.metal, 0, .085, 0, 0, 0, 0, gp); // trim cross
+    cpAdd(Box(.008, .032, .016), M.metal, 0, .0, -.026, 0, 0, 0, gp); // trigger
+    cpAdd(Cyl(.006, .006, .012, 8), M.knob, .012, .055, .012, Math.PI / 2, 0, 0, gp);
+    cpAdd(Box(.006, .05, .006), M.metal, -.022, -.01, -.006, 0, 0, .25, gp); // brake lever
+    cpAdd(Cyl(.065, .065, .02, 16), M.darker, 0, .005, 0, 0, 0, 0, s);
+    cpDyn.sticks.push(s);
+  }
+  // right-hand ejection seat: brown leather pads, buff harness, striped handles
+  const sx = CP.seatX;
+  cpAdd(Box(.44, .11, .44), M.leather, sx, -.74, .08, 0, 0, 0, null, { uv: 2.5 });
+  for (const s of [-1, 1]) cpAdd(Box(.13, .56, .085), M.leather, sx + s * .135, -.4, .33, -.08, 0, 0, null, { uv: 2.5 });
+  cpAdd(Box(.16, .12, .07), M.leather, sx, -.4, .335, -.08, 0, 0, null, { uv: 2.5 });
+  cpAdd(Box(.46, .8, .06), M.console, sx, -.37, .4, -.08, 0, 0, null, { uv: 3 });
+  cpAdd(Box(.4, .26, .2), M.dark, sx, .08, .42);
+  for (const s of [-1, 1]) cpAdd(Box(.04, .9, .12), M.grey, sx + s * .25, -.35, .36, -.08, 0, 0, null, { uv: 3 });
+  for (const s of [-1, 1]) { cpAdd(Box(.05, .5, .012), M.strap, sx + s * .07, -.33, .28, -.1); cpAdd(Box(.045, .012, .3), M.strap, sx + s * .1, -.68, .04); }
+  cpAdd(Box(.06, .05, .02), M.metal, sx, -.62, .2);
+  cpAdd(new THREE.TorusGeometry(.065, .011, 6, 24, Math.PI), M.stripe, sx, .22, .31); // face-blind handle
+  cpAdd(new THREE.TorusGeometry(.045, .01, 6, 20, Math.PI), M.stripe, sx, -.67, -.15, Math.PI / 2, 0, Math.PI); // seat-pan handles
+  cpAdd(new THREE.TorusGeometry(.045, .01, 6, 20, Math.PI), M.stripe, 0, -.69, -.13, Math.PI / 2, 0, Math.PI);
+  cpAdd(Box(.36, .1, .22), M.olive, sx, -.83, .1); // survival pack under the cushion
+  // floor and rudder pedals
+  cpAdd(new THREE.PlaneGeometry(DR - DL, 1.4), M.darker, (DL + DR) / 2, -1.05, -.2, -Math.PI / 2);
+  for (const x of [-.09, .09, sx - .09, sx + .09]) cpAdd(Box(.07, .03, .22), M.grey, x, -.95, -.72, .5, 0, 0, null, { uv: 4 });
+
+  // ---- moving parts on the instruments ----
+  for (const gd of GAUGES) {
+    const b = gd.k.replace(/[12]$/, ''), n = { gd, k: gd.k, m: [] };
+    if (b === 'ai946') { cpDyn.ai = cpAdd(new THREE.CircleGeometry(gd.r * .98, 40), cpMat(0xffffff, { map: aiTex }), gd.x, gd.y, DF + .004, 0, 0, 0, null, { dyn: true, ro: -9 });
+      cpDyn.ball = cpAdd(new THREE.CircleGeometry(gd.r * .075, 14), cpMat(0xf4f2ea), gd.x, gd.y + gd.r * 1.31, DF + .004, 0, 0, 0, null, { dyn: true, ro: -8 }); cpDyn.ballX = gd.x; cpDyn.ballR = gd.r; continue; }
+    if (b === 'aiS') { cpAdd(new THREE.CircleGeometry(gd.r * .98, 32), cpMat(0xffffff, { map: aiSTex }), gd.x, gd.y, DF + .004, 0, 0, 0, null, { dyn: true, ro: -9 }); continue; }
+    if (b === 'nav946' || b === 'hdgS') {
+      const card = cpAdd(new THREE.CircleGeometry(gd.r * .98, 48), cpMat(0xffffff, { map: b === 'nav946' ? (cpMats.navCard = cpMats.navCard || compassCard(CPQ ? 512 : 1024, true)) : (cpMats.card = cpMats.card || compassCard(256, false)) }), gd.x, gd.y, DF + .004, 0, 0, 0, null, { dyn: true, ro: -9 });
+      cpDyn.cards.push(card);
+      if (b === 'nav946') { cpDyn.brg = needle(gd, gd.r * .78, gd.r * .035, needleMat, .002); cpAdd(new THREE.CircleGeometry(gd.r * .07, 14), needleMat, gd.x, gd.y, DF + .0075, 0, 0, 0, null, { dyn: true, ro: -6 });
+        cpDyn.rng = cpAdd(new THREE.PlaneGeometry(gd.r * .56, gd.r * .18), cpMat(0xffffff, { map: rngCnt }), gd.x - gd.r * .95, gd.y + gd.r * 1.08, DF + .0035, 0, 0, 0, null, { dyn: true, ro: -9 }); }
+      else { cpAdd(new THREE.PlaneGeometry(gd.r * .06, gd.r * .5), needleMat2, gd.x, gd.y + gd.r * .62, DF + .007, 0, 0, 0, null, { dyn: true, ro: -7 }); cpAdd(new THREE.PlaneGeometry(gd.r * .5, gd.r * .05), needleMat2, gd.x, gd.y, DF + .007, 0, 0, 0, null, { dyn: true, ro: -7 }); }
+      continue;
+    }
+    if (b === 'tail' || b === 'temp') continue; // painted needles
+    if (b === 'alt946') { cpAdd(new THREE.PlaneGeometry(gd.r * 1.2, gd.r * .38), cpMat(0xffffff, { map: altCnt }), gd.x, gd.y + gd.r * .04, DF + .0035, 0, 0, 0, null, { dyn: true, ro: -9 }); n.m.push(needle(gd, gd.r * .86, gd.r * .08, needleMat, .002)); }
+    else if (b === 'altS') n.m.push(needle(gd, gd.r * .55, gd.r * .11), needle(gd, gd.r * .86, gd.r * .07, needleMat, .001));
+    else if (b === 'clock') n.m.push(needle(gd, gd.r * .55, gd.r * .09), needle(gd, gd.r * .85, gd.r * .06, needleMat, .001), needle(gd, gd.r * .88, gd.r * .025, needleMat2, .002));
+    else n.m.push(needle(gd, gd.r * .85, gd.r * .075));
+    cpAdd(new THREE.CircleGeometry(gd.r * .1, 12), hubMat, gd.x, gd.y, DF + .009, 0, 0, 0, null, { dyn: true, ro: -6 });
+    cpDyn.needles.push(n);
+  }
+  // strip speed: moving Mach tape and the speed pointer
+  cpDyn.tape = machTape();
+  cpAdd(new THREE.PlaneGeometry(STRIP.x1 - STRIP.x0, STRIP.low - STRIP.bot), cpMat(0xffffff, { map: cpDyn.tape }), (STRIP.x0 + STRIP.x1) / 2, (STRIP.low + STRIP.bot) / 2, DF + .0035, 0, 0, 0, null, { dyn: true, ro: -9 });
+  cpDyn.ptr = new THREE.Group(); cpDyn.ptr.position.set(STRIP.x0, 0, DF + .005); cpRoot.add(cpDyn.ptr);
+  cpAdd(new THREE.PlaneGeometry(.0095, .0095), cpMat(0xffffff, { map: pointerTex(), transparent: true, alphaTest: .4 }), 0, (STRIP.mid + STRIP.low) / 2, 0, 0, 0, 0, cpDyn.ptr, { ro: -7 });
+  cpAdd(new THREE.PlaneGeometry(.0007, STRIP.top - STRIP.bot), cpMat(0xf1ecdc, { transparent: true, opacity: .55 }), 0, (STRIP.top + STRIP.bot) / 2, -.0005, 0, 0, 0, cpDyn.ptr, { ro: -7 });
+  // lamps
+  const lamp = (key, x, y, w, h, on, round) => { const m = cpAdd(round ? new THREE.CircleGeometry(w / 2, 14) : new THREE.PlaneGeometry(w, h), cpMat(0x222222), x, y, DF + .005, 0, 0, 0, null, { dyn: true, ro: -9 }); cpDyn.lamps[key] = { m, on: new THREE.Color(on), off: new THREE.Color(0x2a2522) }; };
+  lamp('rh1', -.19, -.302, .022, .0095, 0xff7a1a); lamp('rh2', -.132, -.302, .022, .0095, 0xff7a1a);
+  lamp('gN', -.252, -.282, .014, .014, 0x37ff4a); lamp('gL', -.267, -.31, .014, .014, 0x37ff4a); lamp('gR', -.237, -.31, .014, .014, 0x37ff4a);
+  lamp('f1', -.33, -.417, .03, .015, 0xff2a20); lamp('f2', -.29, -.417, .03, .015, 0xff2a20);
+  lamp('oxL', -.152, -.273, .015, 0, 0xeeeeea, true); lamp('oxR', -.118, -.273, .015, 0, 0xeeeeea, true);
+  lamp('ref', .07, -.181, .006, 0, 0xff9a40, true); // sight 'on' lamp
+  // warning-panel captions that light up: additive glow over the painted caption
+  CAPTIONS.forEach((t, i) => { if (!/^(GEN|HYD)/.test(t)) return; const [x, y] = capPos(i);
+    const m = cpAdd(new THREE.PlaneGeometry(.021, .01), new THREE.MeshBasicMaterial({ color: /GEN/.test(t) ? 0xff9a2a : 0xff3a22, transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false }), x, y, DF + .0045, 0, 0, 0, null, { dyn: true, ro: -7 });
+    m.material.vertexColors = false; cpDyn.glows[t] = m; });
+  mergeStatic();
+  // merge the big visor's parts too (its group is static)
+  for (const h of cpRoot.children.filter(o => o.userData.merge)) { h.updateMatrix(); for (const c of [...h.children]) { c.applyMatrix4(h.matrix); c.userData.st = true; h.remove(c); cpRoot.add(c); } cpRoot.remove(h); }
+  mergeStatic();
+}
+function engineRpmN(n) {
+  if (ac.crashed > 0) return 0;
+  if (!ac.running) { const t = ac.startT; return n === 1 ? 20 * clamp((t - 6) / 17, 0, 1) : 20 * clamp((t - 23) / 32, 0, 1); }
+  return 20 + 80 * ac.spool;
+}
+const _cf = new THREE.Vector3(), _cu = new THREE.Vector3(), _cr = new THREE.Vector3();
+function updateCockpitT5(dt, stickIn) {
+  if (!cpDyn.thr || !cpRoot.visible) return;
+  try { updateCockpitT5b(dt, stickIn); } catch (e) { console.error(e); cpDyn.thr = null; }
+}
+function updateCockpitT5b(dt, stickIn) {
+  cpDyn.frame++;
+  for (const s of cpDyn.sticks) s.rotation.set((stickIn.p || 0) * .28, 0, -(stickIn.r || 0) * .28);
+  for (const p of cpDyn.thr) p.rotation.x = .55 - ac.thr * .9 - (ac.reheat ? .25 : 0);
+  _cf.set(0, 0, -1).applyQuaternion(ac.q); _cu.set(0, 1, 0).applyQuaternion(ac.q); _cr.set(1, 0, 0).applyQuaternion(ac.q);
+  const pitch = Math.asin(clamp(_cf.y, -1, 1)), bank = Math.atan2(-_cr.y, _cu.y);
+  if (dt > 0) {
+    const turn = _cu.dot(_cf.clone().sub(cpDyn.prevF)) / dt;
+    const gNow = ac.onGround ? 1 : (ac.v * turn) / G + _cu.y;
+    cpDyn.g += (clamp(gNow, -4, 9) - cpDyn.g) * Math.min(1, dt * 4);
+    const vs = (ac.pos.y - cpDyn.lastY) / dt * 196.85;
+    cpDyn.vs += (clamp(vs, -9000, 9000) - cpDyn.vs) * Math.min(1, dt * 3);
+    cpDyn.slip += (clamp(-(stickIn.r || 0) * .5, -1, 1) * (ac.onGround ? 0 : 1) - cpDyn.slip) * Math.min(1, dt * 2);
+    const r1 = engineRpmN(1), r2 = engineRpmN(2);
+    if (!ac.running && ac.startT < .5) cpDyn.fuel = 24;
+    else if (r1 > 5) cpDyn.fuel = Math.max(2, cpDyn.fuel - dt * (.004 + .03 * ac.spool + (ac.reheat ? .07 : 0)));
+  }
+  cpDyn.prevF.copy(_cf); cpDyn.lastY = ac.pos.y;
+  const kt = ac.v * 1.94384, ft = Math.max(0, ac.pos.y - EYE) * 3.28084, now = new Date();
+  const hrs = now.getHours() % 12 + now.getMinutes() / 60, mins = now.getMinutes() + now.getSeconds() / 60;
+  const r1 = engineRpmN(1), r2 = engineRpmN(2), psi = 3.05 * clamp(Math.max(r1, r2) / 18, 0, 1) + (Math.max(r1, r2) > 18 ? .1 * Math.sin(now / 900) : 0);
+  const jpt = r => r < 1 ? 15 : r < 20 ? 15 + r * 32 : 450 + (r - 20) * 3.4 + (ac.reheat ? 60 : 0);
+  const ang = {
+    asiS: [SCALE.asi(kt)], vsi: [SCALE.vsi(cpDyn.vs)], g: [SCALE.g(cpDyn.g)],
+    alt946: [(ft % 1000) / 1000 * 360], altS: [(ft % 10000) / 10000 * 360, (ft % 1000) / 1000 * 360],
+    rpm1: [SCALE.rpm(r1)], rpm2: [SCALE.rpm(r2)], jpt1: [SCALE.jpt(jpt(r1))], jpt2: [SCALE.jpt(jpt(r2))],
+    fuel1: [SCALE.fuel(cpDyn.fuel)], fuel2: [SCALE.fuel(cpDyn.fuel * .985)], psi: [SCALE.psi(psi)],
+    clock: [hrs * 30, mins * 6, now.getSeconds() * 6]
+  };
+  for (const n of cpDyn.needles) { const a = ang[n.k] || ang[n.k.replace(/[12]$/, '')]; if (a) n.m.forEach((m, i) => { m.rotation.z = -a[i] * D2R; }); }
+  for (const m of cpDyn.cards) m.rotation.z = ac.hdg;
+  // strip speed: pointer moves along the fixed speed scale, the Mach tape slides so it reads Mach at the pointer
+  const p = iasPos(kt); cpDyn.ptr.position.x = STRIP.x0 + p * (STRIP.x1 - STRIP.x0);
+  cpDyn.tape.offset.x = (ac.mach || 0) / MACH_MAX - p * cpDyn.tape.repeat.x;
+  // navigation display: bearing pointer and range to Binbrook
+  const brg = Math.atan2(-ac.pos.x, ac.pos.z); cpDyn.brg.rotation.z = -(brg - ac.hdg);
+  const nm = Math.min(999, Math.round(Math.hypot(ac.pos.x, ac.pos.z) / 1852));
+  if (nm !== cpDyn.rngK) { cpDyn.rngK = nm; drawCounter(rngCnt, null, String(nm).padStart(3, '0')); }
+  const ak = Math.floor(ft / 100);
+  if (ak !== cpDyn.altK) { cpDyn.altK = ak; drawCounter(altCnt, String(Math.floor(ft / 1000)), (ak % 10) + '00'); }
+  drawAI946(pitch, bank);
+  if (cpDyn.frame % 2 === 0) drawAIS(pitch, bank);
+  if (cpDyn.ball) cpDyn.ball.position.x = cpDyn.ballX + cpDyn.slip * cpDyn.ballR * .36;
+  const L = cpDyn.lamps, set = (k, on) => { if (L[k]) L[k].m.material.color.copy(on ? L[k].on : L[k].off); };
+  const rhOn = ac.reheat && ac.running; set('rh1', rhOn); set('rh2', rhOn);
+  const gear = ac.onGround || (kt < 250 && ft < 1500); for (const k of ['gN', 'gL', 'gR']) set(k, gear);
+  set('f1', false); set('f2', false);
+  const breath = (now / 1000) % 4 < 1.6; set('oxL', breath); set('oxR', breath);
+  set('ref', ac.running);
+  // with power on during the start, the generator and hydraulic captions stay lit until each engine winds up
+  const G_ = cpDyn.glows, pw = ac.crashed <= 0 && (ac.running || ac.startT > 0);
+  if (G_['GEN 1']) { G_['GEN 1'].visible = pw && r1 < 15; G_['GEN 2'].visible = pw && r2 < 15; G_['HYD 1'].visible = pw && r1 < 12; G_['HYD 2'].visible = pw && r2 < 12; }
+}
+function drawCounter(tex, big, small) {
+  const c = tex.image, g = c.getContext('2d'), W = c.width, H = c.height;
+  g.fillStyle = '#0b0b0c'; g.fillRect(0, 0, W, H); g.fillStyle = IVORY; g.textBaseline = 'middle';
+  if (big !== null) {
+    g.font = `700 ${H * .95}px "Arial Narrow", Arial, sans-serif`; g.textAlign = 'right'; g.fillText(big, W * .36, H * .54);
+    g.fillStyle = '#1e1f21'; g.fillRect(W * .42, H * .18, W * .56, H * .64); g.fillStyle = IVORY; g.font = `700 ${H * .6}px "Arial Narrow", Arial, sans-serif`; g.textAlign = 'center';
+    [...small].forEach((d, i) => g.fillText(d, W * (.52 + i * .17), H * .52));
+  } else { g.font = `700 ${H * .8}px "Arial Narrow", Arial, sans-serif`; g.textAlign = 'center'; [...small].forEach((d, i) => { g.fillStyle = '#1e1f21'; g.fillRect(W * (.03 + i * .33), 2, W * .29, H - 4); g.fillStyle = IVORY; g.fillText(d, W * (.175 + i * .33), H * .55); }); }
+  tex.needsUpdate = true;
+}
+function drawAI946(pitch, bank) { // OR946 attitude display: cream sky, dark ground, fixed ring reticle
+  const g = aiTex.image.getContext('2d'), S = 256, PX = 2.6;
+  g.save(); g.beginPath(); g.arc(128, 128, 128, 0, 7); g.clip();
+  g.translate(128, 128); g.rotate(-bank); g.translate(0, pitch / D2R * PX);
+  g.fillStyle = '#d4ccb0'; g.fillRect(-400, -900, 800, 900);
+  g.fillStyle = '#2b2e2e'; g.fillRect(-400, 0, 800, 900);
+  g.lineWidth = 2.5; g.strokeStyle = '#f4f1e6'; g.beginPath(); g.moveTo(-400, 0); g.lineTo(400, 0); g.stroke();
+  for (let d = -80; d <= 80; d += 10) { if (!d) continue; const y = -d * PX, w = d % 30 ? 8 : 14; g.strokeStyle = d > 0 ? '#2a2a28' : '#e8e4d8'; g.lineWidth = 3; g.beginPath(); g.moveTo(-w, y); g.lineTo(w, y); g.stroke(); }
+  g.restore();
+  g.save(); g.translate(128, 128);
+  for (const [rad, w] of [[78, 1.6], [44, 1.6]]) { g.strokeStyle = '#151515'; g.lineWidth = w + 2.4; g.beginPath(); g.arc(0, 0, rad, 0, 7); g.stroke(); g.strokeStyle = '#f2efe4'; g.lineWidth = w; g.stroke(); }
+  g.fillStyle = '#151515'; g.beginPath(); g.arc(0, 0, 6, 0, 7); g.fill(); g.fillStyle = '#f2efe4'; g.beginPath(); g.arc(0, 0, 3, 0, 7); g.fill();
+  g.fillStyle = '#f2efe4'; g.fillRect(-124, -4, 20, 8); g.fillRect(104, -4, 20, 8); // horizon marks at 9 and 3 o'clock
+  for (const d of [-60, -30, 30, 60]) { g.save(); g.rotate(d * D2R); g.fillRect(-3, -124, 6, 16); g.restore(); }
+  for (let i = -4; i <= 4; i++) { g.save(); g.rotate(Math.PI + i * 8 * D2R); g.fillRect(-3, -124, 6, i % 4 ? 9 : 16); g.restore(); }
+  g.restore(); aiTex.needsUpdate = true;
+}
+function drawAIS(pitch, bank) { // standby horizons: grey over black, white horizon bar, fixed aircraft symbol
+  const g = aiSTex.image.getContext('2d'), PX = 1.5;
+  g.save(); g.beginPath(); g.arc(64, 64, 64, 0, 7); g.clip(); g.translate(64, 64); g.rotate(-bank); g.translate(0, pitch / D2R * PX);
+  g.fillStyle = '#5d6266'; g.fillRect(-200, -400, 400, 400); g.fillStyle = '#121314'; g.fillRect(-200, 0, 400, 400);
+  g.strokeStyle = '#efece2'; g.lineWidth = 3; g.beginPath(); g.moveTo(-200, 0); g.lineTo(200, 0); g.stroke();
+  g.lineWidth = 1.5; for (const d of [-20, -10, 10, 20]) { g.beginPath(); g.moveTo(-10, -d * PX); g.lineTo(10, -d * PX); g.stroke(); }
+  g.restore();
+  g.save(); g.translate(64, 64); g.strokeStyle = '#f0b21a'; g.lineWidth = 4; g.beginPath(); g.moveTo(-34, 0); g.lineTo(-10, 0); g.lineTo(-5, 6); g.lineTo(0, 0); g.lineTo(5, 6); g.lineTo(10, 0); g.lineTo(34, 0); g.stroke();
+  g.fillStyle = '#efece2'; for (const d of [-60, -30, 0, 30, 60]) { g.save(); g.rotate(d * D2R); g.fillRect(-1.5, -62, 3, d ? 8 : 12); g.restore(); }
+  g.restore(); aiSTex.needsUpdate = true;
+}
+if (typeof step === 'function') step('building cockpit');
+try { buildCockpitT5(); } catch (e) { console.error(e); cpDyn.thr = null; setTimeout(() => say('Cockpit model failed (' + e.message + '), flying without it'), 2000); }
 
 /* ================= sky ================= */
 const SUN = new THREE.Vector3(-0.35, 0.62, 0.7).normalize(); // high sun from the south-west
@@ -765,6 +1449,9 @@ const hud = panel(768, 96, .42, .0525);
 const msg = panel(1024, 300, .62, .182);
 let hudOn = store.get('t5-hud', true), msgText = '', msgUntil = 0;
 function placePanels() {
+  if (cpRoot.visible) { // modelled cockpit showing: keep the readout clear of the instruments (as in the Quest 2 version)
+    hud.m.position.set(0, -.585, cal.front + .012); msg.m.position.set(.08, -.02, cal.front - .12); return;
+  }
   hud.m.position.set(0, cal.side - .05, cal.front + .08); // sits on the instrument panel, below the windscreen
   msg.m.position.set(0, cal.side - .05 - .0525 / 2 - .182 / 2 - .015, cal.front + .09); // messages just below the speed readout
 }
@@ -1060,7 +1747,7 @@ function readXR(dt, frame) {
     if (xr.step === 2) { cal.right = clamp(cal.right + dz(sx) * m, 0.15, 2); }
     if (xr.step === 3) { cal.coam = clamp(cal.coam - dz(sy) * m, -0.6, 0.15); cal.front = clamp(cal.front - dz(sx) * m, -1.6, -0.35); cal.side = Math.min(cal.side, cal.coam); }
     if (xr.step === 4) { cal.side = clamp(cal.side - dz(sy) * m, -0.8, cal.coam); }
-    if (xr.step > 0) { buildTub(); placePanels(); }
+    if (xr.step > 0) { buildTub(); fitCockpit(); placePanels(); }
     if (aEdge) {
       if (xr.step === 0) {
         const cam = renderer.xr.getCamera(); const hp = new THREE.Vector3(), hq = new THREE.Quaternion(); cam.getWorldPosition(hp); cam.getWorldQuaternion(hq);
@@ -1197,6 +1884,7 @@ renderer.setAnimationLoop((time, frame) => {
   if (!xr.cal) { updateDoors(dt); updateStart(dt); }
   updateBeacons(now / 1000); updatePapi();
   applyAircraft();
+  updateCockpitT5(dt, renderer.xr.isPresenting ? stick : input);
   updateClouds(ac.pos.x, ac.pos.z);
   updateImagery(ac.pos.x, ac.pos.z);
   updateAudio();
