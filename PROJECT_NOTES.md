@@ -56,6 +56,12 @@ If the headset shows an old version, add ?v=NNNN to the address.
   the start now taxis out and turns right onto 03.
 - Runway numbers fixed: 03 reads upright from the south, 21 from the north.
 
+## Added 12 Dec 21:25: landmarks (buildLandmarks, identical in both repos)
+- Grimsby Dock Tower at 53.5831, -0.0703: 94 m red brick, 8.5 m square tapering to 7.9 m, arcaded crown with crenellations,
+  slimmer upper stage, octagonal lantern and spire; plus the 1892 accumulator tower ~46 m to the north-west.
+- Cleethorpes Pier at 53.5611, -0.0267, bearing 060: 102 m on iron piles, walkway out to the white pavilion (Papa's) with green
+  arched roof and the arched front facing the shore, shelter at the promenade end.
+
 ## Removed at owner's request
 - Canopy frame spars (code still present in buildSpars(), not called).
 

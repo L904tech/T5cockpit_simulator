@@ -82,7 +82,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
-  <p class="attr">Version 12 Dec 21:10 (Binbrook as in the Lightning years)</p>
+  <p class="attr">Version 12 Dec 21:25 (Dock Tower and Cleethorpes Pier)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1141,6 +1141,93 @@ function buildTechSite() {
   place(new THREE.Mesh(new THREE.BoxGeometry(56, 6, 20), new THREE.MeshLambertMaterial({ color: 0x8a7f6c })), 0, 200, 3);
   place(new THREE.Mesh(new THREE.BoxGeometry(57, .4, 21), new THREE.MeshLambertMaterial({ color: 0x55574f })), 0, 200, 6.2);
 }
+
+/* ================= landmarks: Grimsby Dock Tower and Cleethorpes Pier (owner's photos) ================= */
+const landmarks = new THREE.Group(); worldRoot.add(landmarks);
+function buildLandmarks() {
+  const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+  const tx = (c, rx, ry) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx || 1, ry || 1); return t; };
+  const lam = (o) => new THREE.MeshLambertMaterial(o);
+  const site = (lat, lon, bearing) => { const p = toLocal(lat, lon), g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = (90 - (bearing || 90)) * D2R; landmarks.add(g); return g; };
+  const add = (g, geo, m, x, y, z, ry) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); if (ry) o.rotation.y = ry; o.renderOrder = 20; g.add(o); return o; };
+  const r = rng(77);
+
+  // ---- Grimsby Dock Tower (1852): 94 m red-brick hydraulic tower modelled on Siena's town hall tower.
+  // 8.5 m square at the base tapering to 7.9 m, an arcaded and corbelled crown, a slimmer upper stage, an octagonal lantern and spire.
+  {
+    const T = site(53.5831, -0.0703, 45);
+    const brick = (w, h, slits) => { const [c, g] = cv(w, h); g.fillStyle = '#8e4a33'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 900; i++) { const v = r(); g.fillStyle = v < .5 ? 'rgba(60,25,15,.18)' : 'rgba(190,110,80,.15)'; g.fillRect(r() * w, r() * h, 3 + r() * 5, 1.5); }
+      g.fillStyle = '#2a1a14'; for (const y of slits) for (const x of [-12, 0, 12]) g.fillRect(w / 2 + x - 2.5, y, 5, 22);
+      return c; };
+    const shaftM = lam({ map: tx(brick(64, 512, [40, 130, 220, 310, 400, 470])) });
+    const quad = (rb, rt, h, m) => new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 4, 1), m);
+    const sq = s => s / Math.SQRT2;
+    const put = (mesh, y) => { mesh.position.y = y; mesh.rotation.y = Math.PI / 4; mesh.renderOrder = 20; T.add(mesh); return mesh; };
+    put(quad(sq(8.5), sq(7.9), 58, shaftM), 29);                                    // main shaft
+    put(quad(sq(8.6), sq(8.6), 1.2, lam({ color: 0xc7bba0 })), .6);                  // limestone plinth
+    const crownC = (() => { const [c, g] = cv(128, 64); g.fillStyle = '#93503a'; g.fillRect(0, 0, 128, 64);
+      g.fillStyle = '#24160f'; for (let x = 6; x < 128; x += 20) { g.beginPath(); g.moveTo(x, 54); g.lineTo(x, 26); g.arc(x + 6, 26, 6, Math.PI, 0); g.lineTo(x + 12, 54); g.fill(); }
+      g.fillStyle = '#7a3e2c'; for (let x = 0; x < 128; x += 8) g.fillRect(x, 4, 5, 10); return c; })();
+    const crownM = lam({ map: tx(crownC, 4, 1) });
+    put(quad(sq(8.0), sq(10.2), 2.2, lam({ color: 0x86452f })), 59.1);              // corbelling out to the crown
+    put(quad(sq(10.2), sq(10.2), 5.4, crownM), 62.9);                                // arcaded gallery
+    for (let i = 0; i < 4; i++) for (let k = -2; k <= 2; k++) {                       // crenellations
+      const a = i * Math.PI / 2, d = 5.0, s = k * 2.05;
+      add(T, new THREE.BoxGeometry(.5, 1.1, 1), lam({ color: 0x8a4732 }), Math.cos(a) * d - Math.sin(a) * s, 66.1, Math.sin(a) * d + Math.cos(a) * s, -a);
+    }
+    put(quad(sq(4.8), sq(4.5), 15, lam({ map: tx(brick(64, 256, [30, 120, 200])) })), 73.1); // slimmer upper stage
+    put(quad(sq(4.5), sq(5.6), 1, lam({ color: 0x86452f })), 81.1);
+    put(quad(sq(5.6), sq(5.6), 1.6, crownM), 82.4);
+    const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.9, 5, 8), lam({ color: 0x2d3033, emissive: 0x0c0d0e })); put(lantern, 85.7); lantern.rotation.y = 0;
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + Math.PI / 8; add(T, new THREE.BoxGeometry(.3, 5, .3), lam({ color: 0xb9b1a0 }), Math.cos(a) * 1.95, 85.7, Math.sin(a) * 1.95); }
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(2.0, 5.8, 8), lam({ color: 0x3a3d40 })); put(spire, 91.1); spire.rotation.y = 0;
+    add(T, new THREE.CylinderGeometry(.06, .06, 2.4, 4), lam({ color: 0x222222 }), 0, 95, 0);
+    // the 1892 accumulator tower on the opposite pier, about 64 m to the north-west
+    const acc = new THREE.Mesh(new THREE.CylinderGeometry(sq(6), sq(6.4), 30, 4, 1), lam({ map: tx(brick(64, 256, [40, 140])) }));
+    acc.position.set(-46, 15, 0); acc.rotation.y = Math.PI / 4; acc.renderOrder = 20; T.add(acc);
+    add(T, new THREE.BoxGeometry(7.2, 1.2, 7.2), lam({ color: 0x7d3f2c }), -46, 30.6, 0);
+  }
+
+  // ---- Cleethorpes Pier (1873): 102 m on iron piles from the promenade out over the sands,
+  // with the white pavilion (now Papa's fish and chips) at the seaward end under green roofs.
+  {
+    const P = site(53.5611, -0.0267, 60); // runs out to the east-north-east, at right angles to the promenade
+    const DECK = 7, iron = lam({ color: 0x2b2e30 }), white = lam({ color: 0xf1efe8 }), green = lam({ color: 0x5f7a5a, side: THREE.DoubleSide });
+    const plank = lam({ color: 0x6e6a63 });
+    add(P, new THREE.BoxGeometry(62, .5, 6), plank, 31, DECK, 0);                    // walkway out to the pavilion
+    for (const s of [-1, 1]) add(P, new THREE.BoxGeometry(62, 1.1, .12), iron, 31, DECK + .8, s * 3);
+    const pile = new THREE.CylinderGeometry(.22, .26, DECK, 6), brace = new THREE.BoxGeometry(.12, .12, 6.2);
+    for (let x = 4; x < 60; x += 7) { for (const s of [-1, 1]) add(P, pile, iron, x, DECK / 2, s * 2.6); add(P, brace, iron, x, DECK - 1.2, 0); }
+    add(P, new THREE.BoxGeometry(44, .6, 28), plank, 80, DECK, 0);                   // pavilion platform
+    for (let x = 60; x <= 100; x += 6.5) for (let z = -12; z <= 12; z += 6) add(P, pile, iron, x, DECK / 2, z);
+    for (const s of [-1, 1]) add(P, new THREE.BoxGeometry(44, 1.1, .12), iron, 80, DECK + .85, s * 14);
+    add(P, new THREE.BoxGeometry(.12, 1.1, 28), iron, 102, DECK + .85, 0);
+    // pavilion walls: white with a long band of windows
+    const wallC = (() => { const [c, g] = cv(512, 64); g.fillStyle = '#f2f0ea'; g.fillRect(0, 0, 512, 64);
+      g.fillStyle = '#2c3a44'; g.fillRect(6, 22, 500, 26); g.fillStyle = '#f2f0ea'; for (let x = 6; x < 510; x += 25) g.fillRect(x, 22, 3, 26);
+      g.fillStyle = '#25313a'; g.fillRect(0, 14, 512, 5); return c; })();
+    const wallM = lam({ map: tx(wallC) });
+    add(P, new THREE.BoxGeometry(36, 5.2, 20), [white, white, white, white, wallM, wallM], 80, DECK + 2.9, 0);
+    // green roofs: a tall arched hall along the middle and lower roofs either side
+    const hall = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 36, 20, 1, false, 0, Math.PI), green);
+    hall.rotation.set(0, 0, Math.PI / 2); hall.rotation.order = 'ZYX'; hall.scale.set(1, 1, .9); hall.position.set(80, DECK + 5.5, 0); hall.renderOrder = 20; P.add(hall);
+    for (const s of [-1, 1]) { const m = add(P, new THREE.BoxGeometry(36, .3, 5.4), green, 80, DECK + 6.2, s * 7.6); m.rotation.x = s * .32; }
+    // arched white front facing the shore, with the big round-topped window
+    const frontC = (() => { const [c, g] = cv(256, 128); g.clearRect(0, 0, 256, 128); g.fillStyle = '#f2f0ea';
+      g.beginPath(); g.moveTo(0, 128); g.lineTo(0, 64); g.arc(128, 70, 128, Math.PI * 1.03, Math.PI * 1.97); g.lineTo(256, 128); g.fill();
+      g.fillStyle = '#26323a'; g.beginPath(); g.arc(128, 104, 34, Math.PI, 0); g.lineTo(162, 128); g.lineTo(94, 128); g.fill();
+      g.strokeStyle = '#f2f0ea'; g.lineWidth = 3; for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(128, 104); g.lineTo(128 + k * 16, 72); g.stroke(); }
+      g.fillStyle = '#c9a23a'; g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.fillText("PAPA'S", 128, 52); return c; })();
+    const front = new THREE.Mesh(new THREE.PlaneGeometry(14, 7), new THREE.MeshLambertMaterial({ map: tx(frontC), transparent: true, alphaTest: .5, side: THREE.DoubleSide }));
+    front.position.set(61.9, DECK + 7.3, 0); front.rotation.y = -Math.PI / 2; front.renderOrder = 21; P.add(front);
+    // white arched shelter at the promenade end
+    add(P, new THREE.BoxGeometry(7, DECK + 3.2, 8), white, -3, (DECK + 3.2) / 2, 0);
+    const shelter = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 7, 14, 1, false, 0, Math.PI), lam({ color: 0xe6e3dc, side: THREE.DoubleSide }));
+    shelter.rotation.set(0, 0, Math.PI / 2); shelter.rotation.order = 'ZYX'; shelter.position.set(-3, DECK + 3.2, 0); shelter.renderOrder = 20; P.add(shelter);
+  }
+}
+try { buildLandmarks(); } catch (e) { console.error(e); }
 
 /* ================= airfield lighting, visible from many miles out ================= */
 // Lights are drawn as glowing points of a fixed on-screen size, so they stay visible at any distance.
