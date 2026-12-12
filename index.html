@@ -82,7 +82,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
-  <p class="attr">Version 12 Dec 19:55 (runway lights dimmed)</p>
+  <p class="attr">Version 12 Dec 21:10 (Binbrook as in the Lightning years)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -109,6 +109,12 @@ const KX = 111320 * Math.cos(LAT0 * D2R), KZ = 110540;
 const toLocal = (lat, lon) => ({ x: (lon - LON0) * KX, z: -(lat - LAT0) * KZ });
 const RWY_HDG = 30 * D2R, RWY_LEN = 2743, RWY_W = 46;
 const RWY_DIR = new THREE.Vector3(Math.sin(RWY_HDG), 0, -Math.cos(RWY_HDG));
+const RWY_SIDE = new THREE.Vector3(Math.cos(RWY_HDG), 0, Math.sin(RWY_HDG)); // to the right when landing on 03
+const rwyAt = (along, across, y) => RWY_DIR.clone().multiplyScalar(along).addScaledVector(RWY_SIDE, across).setY(y || 0);
+// QRA shed beside the south end of runway 03 (owner's 1980s aerial photo); its doors face a short taxiway onto the runway.
+const QRA_AT = [-RWY_LEN / 2 - 45, 165], QRA_ENTRY = -RWY_LEN / 2 + 45; // along, across in the runway frame
+const QRA_TH = Math.atan2(-QRA_AT[1], QRA_ENTRY - QRA_AT[0]), QRA_HDG = RWY_HDG + QRA_TH;
+const QRA_DIR = new THREE.Vector3(Math.sin(QRA_HDG), 0, -Math.cos(QRA_HDG)), QRA_GAP = 40; // metres of apron in front of the doors
 const EYE = 3.4; // pilot eye height above ground on the runway (m)
 
 /* ================= renderer ================= */
@@ -968,20 +974,97 @@ const grain = groundMesh(new THREE.MeshBasicMaterial({ map: grainTex(), fog: fal
 grain.rotation.x = -Math.PI / 2; grain.scale.set(60000, 60000, 1); grain.material.map.repeat.set(300, 300);
 
 /* ================= Binbrook airfield ================= */
+/* ===== Binbrook as it was in the Lightning years ===== */
+// Runway frame: along = metres north-north-east along 03/21 from the runway centre, across = metres to the right (towards Brookenby).
+// Layout from the owner's photos (1980s aerials by Keith Horsewood, the BCAR wartime map, a 3D render of the airfield),
+// published runway data (wartime 08/26 and 14/32, 1280 x 46 m, closed by the Lightning era and marked with white crosses)
+// and the position of Brookenby village. Positions are estimates: nudge the numbers in BB if they sit off the satellite picture.
+const BB = (() => {
+  const xr = (at, ang, west) => { const d = [Math.cos(ang * D2R), Math.sin(ang * D2R)];
+    return [[at - d[0] * west, -d[1] * west], [at + d[0] * (1280 - west), d[1] * (1280 - west)]]; };
+  const O = [-90, 795], U = [.875, -.485], N = [.485, .875]; // technical site: apron edge, along the hangar line, away from the airfield
+  return {
+    xrwy: [xr(-560, 45, 345), xr(-110, 100, 345)],              // 08/26 and 14/32: [west end, east end]
+    perim: [[-1372, -25], [-1440, -150], [-1300, -330], [-850, -320], [-450, -430], [-50, -400], [450, -340], [950, -230], [1300, -110], [1430, 40],
+      [1300, 220], [950, 380], [560, 500], [242, 611], [-90, 795], [-422, 979], [-650, 900], [-950, 650], [-1150, 440], [-1290, 230], [-1372, 80]],
+    pans: [[-450, -430], [450, -340], [950, -230], [1300, -110], [950, 380], [560, 500], [-950, 650], [-650, 900]], // spectacle dispersals
+    O, U, N, tech: (u, n) => [O[0] + U[0] * u + N[0] * n, O[1] + U[1] * u + N[1] * n],
+    hangars: [[-130, 113], [130, 113], [-130, 189], [130, 189]]   // C-type hangars (u, n), long side to the airfield, doors in the ends
+  };
+})();
+function smoothPath(pts, seg) { // Catmull-Rom through the points
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let s = 0; s < seg; s++) { const t = s / seg, t2 = t * t, t3 = t2 * t;
+      out.push([0, 1].map(j => .5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3))); }
+  }
+  out.push(pts[pts.length - 1]); return out;
+}
+const AF = { A0: -1750, A1: 1550, C0: -720, PX: 2048 }; // ground picture of the airfield, ~1.6 m per pixel
+AF.K = AF.PX / (AF.A1 - AF.A0); AF.W = Math.round(1980 * AF.K / 4) * 4; AF.C1 = AF.C0 + AF.W / AF.K;
 function airfieldTex() {
-  const S = 2048, M = 4200, k = S / M, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), r = rng(11);
-  g.fillStyle = '#6f8f4c'; g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 1800; i++) { g.fillStyle = r() < .5 ? '#79995a' : '#668545'; g.globalAlpha = .5; g.fillRect(r() * S, r() * S, 10 + r() * 60, 10 + r() * 60); }
-  g.globalAlpha = 1; g.translate(S / 2, S / 2); g.rotate(RWY_HDG);
-  g.strokeStyle = '#5d5b56'; g.lineWidth = 18 * k; g.beginPath(); g.ellipse(0, 0, 700 * k, 1600 * k, 0, 0, 7); g.stroke(); // perimeter track
-  g.fillStyle = '#5d5b56';
-  for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283; g.beginPath(); g.arc(Math.cos(a) * 760 * k, Math.sin(a) * 1660 * k, 30 * k, 0, 7); g.fill(); } // dispersals
-  g.fillRect(-60 * k, -1500 * k, 120 * k, 3000 * k); g.fillStyle = '#6f8f4c'; g.fillRect(-40 * k, -1380 * k, 80 * k, 2760 * k); // runway shoulders
-  g.fillStyle = '#7b7973'; g.fillRect(820 * k, -350 * k, 380 * k, 700 * k); // technical site apron
+  const k = AF.K, c = document.createElement('canvas'); c.width = AF.W; c.height = AF.PX; const g = c.getContext('2d'), r = rng(11);
+  const P = ([al, acr]) => [(acr - AF.C0) * k, (AF.A1 - al) * k];
+  const trace = (gg, pts) => { gg.beginPath(); pts.forEach((p, i) => { const [x, y] = P(p); i ? gg.lineTo(x, y) : gg.moveTo(x, y); }); };
+  const line = (pts, w, col, cap, gg) => { gg = gg || g; gg.strokeStyle = col; gg.lineWidth = w * k; gg.lineCap = cap || 'round'; gg.lineJoin = 'round'; trace(gg, pts); gg.stroke(); };
+  const poly = (pts, col, gg) => { gg = gg || g; gg.fillStyle = col; trace(gg, pts); gg.closePath(); gg.fill(); };
+  const add = (a, d, s) => [a[0] + d[0] * s, a[1] + d[1] * s];
+  const perim = smoothPath(BB.perim, 10), T = BB.tech;
+  // mown airfield grass inside the perimeter track, half see-through so the satellite picture still shows
+  { const gc = document.createElement('canvas'); gc.width = c.width; gc.height = c.height; const gg = gc.getContext('2d');
+    poly(perim, '#6c8e4c', gg); line(perim, 90, '#6c8e4c', 'round', gg);
+    gg.globalCompositeOperation = 'source-atop';
+    for (let x = 0; x < c.width; x += 14 * k) { gg.fillStyle = (x / (14 * k)) % 2 < 1 ? '#76985a' : '#668846'; gg.fillRect(x, 0, 7 * k, c.height); } // mowing stripes
+    for (let i = 0; i < 500; i++) { gg.fillStyle = r() < .5 ? 'rgba(120,150,80,.35)' : 'rgba(85,110,60,.35)'; gg.fillRect(r() * c.width, r() * c.height, 10 + r() * 40, 10 + r() * 40); }
+    g.globalAlpha = .55; g.drawImage(gc, 0, 0); g.globalAlpha = 1; }
+  // the two wartime runways, closed: weathered concrete with a white cross near each end
+  for (const [a, b] of BB.xrwy) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-d[1], d[0]];
+    const rect = [add(a, n, 23), add(b, n, 23), add(b, n, -23), add(a, n, -23)];
+    poly(rect, '#8f8c84'); g.save(); trace(g, rect); g.closePath(); g.clip();
+    for (let i = 0; i < 260; i++) { const p = add(add(a, d, r() * L), n, (r() - .5) * 46); const [x, y] = P(p); const v = 110 + r() * 55 | 0;
+      g.fillStyle = `rgba(${v},${v - 2},${v - 6},.45)`; g.fillRect(x, y, (2 + r() * 9) * k, (2 + r() * 9) * k); }
+    g.globalAlpha = .28; for (let s = 0; s < L; s += 15) line([add(add(a, d, s), n, 23), add(add(a, d, s), n, -23)], .5, '#5a5852', 'butt');
+    line([add(a, n, 0), add(b, n, 0)], .5, '#5a5852', 'butt'); g.globalAlpha = 1; g.restore();
+    for (const [e, dir] of [[a, d], [b, [-d[0], -d[1]]]]) {
+      const ctr = add(e, dir, 70);
+      for (const s of [-1, 1]) { const arm = [dir[0] * .82 + n[0] * .57 * s, dir[1] * .82 + n[1] * .57 * s]; line([add(ctr, arm, -19), add(ctr, arm, 19)], 3.6, '#ecebe4', 'butt'); }
+    }
+  }
+  // perimeter track, links from the old runway ends, and spectacle dispersal pans
+  const CONC = '#8a877f';
+  const nearest = p => perim.reduce((m, q) => { const dd = Math.hypot(q[0] - p[0], q[1] - p[1]); return dd < m[0] ? [dd, q] : m; }, [1e9, null])[1];
+  for (const [a, b] of BB.xrwy) for (const e of [a, b]) line([e, nearest(e)], 15, CONC);
+  line(perim, 15, CONC);
+  for (const p of BB.pans) {
+    const o = [p[0] + 100, p[1] - 250], ol = Math.hypot(...o), out = [o[0] / ol, o[1] / ol], tg = [-out[1], out[0]], m = add(p, out, 62);
+    line([p, add(p, out, 40)], 12, CONC);
+    for (const s of [-1, 1]) { const [x, y] = P(add(m, tg, 25 * s)); g.strokeStyle = CONC; g.lineWidth = 11 * k; g.beginPath(); g.arc(x, y, 19 * k, 0, 7); g.stroke(); }
+  }
+  // south end: paved undershoot with white arrows, and the operational readiness platform beside the threshold
+  const S0 = -RWY_LEN / 2;
+  poly([[S0, -23], [S0 - 160, -23], [S0 - 160, 23], [S0, 23]], '#55544f');
+  for (const al of [S0 - 35, S0 - 85, S0 - 135]) { line([[al - 16, 0], [al + 6, 0]], 1.8, '#ecebe4', 'butt'); poly([[al + 14, 0], [al + 4, -4], [al + 4, 4]], '#ecebe4'); }
+  poly([[S0 + 5, -23], [S0 + 5, -112], [S0 + 120, -100], [S0 + 150, -23]], '#a29f97');
+  g.globalAlpha = .7; for (let i = 0; i < 5; i++) line([[S0 + 22 + i * 24, -40], [S0 + 34 + i * 24, -96]], .4, '#d9b21e', 'butt'); g.globalAlpha = 1;
+  // taxiway from the QRA shed onto the runway, with a yellow centre line
+  { const front = [QRA_AT[0] + Math.cos(QRA_TH) * QRA_GAP, QRA_AT[1] + Math.sin(QRA_TH) * QRA_GAP];
+    line([front, [QRA_ENTRY, 0]], 20, CONC); poly([[QRA_ENTRY - 55, 23], [QRA_ENTRY + 45, 23], [QRA_ENTRY - 10, 50]], CONC);
+    g.globalAlpha = .8; line([front, [QRA_ENTRY + 6, -4]], .45, '#d9b21e'); g.globalAlpha = 1; }
+  // technical site: long curved apron in front of the hangars, and aprons at the hangar doors
+  poly([T(-430, 0), T(-200, -18), T(200, -18), T(430, 0), T(430, 90), T(-430, 90)], '#9c998f');
+  for (const [u, n] of BB.hangars) poly([T(u - 78, n - 25), T(u + 78, n - 25), T(u + 78, n + 25), T(u - 78, n + 25)], '#97948b');
+  poly([T(-30, 85), T(30, 85), T(30, 130), T(-30, 130)], '#97948b');
+  for (let i = 0; i < 260; i++) { const [x, y] = P(T(-420 + r() * 840, r() * 88)); const v = 135 + r() * 30 | 0; g.fillStyle = `rgba(${v},${v - 1},${v - 5},.5)`; g.fillRect(x, y, (2 + r() * 6) * k, (2 + r() * 6) * k); }
+  g.globalAlpha = .75; line([T(-410, 22), T(410, 22)], .45, '#d9b21e', 'butt');
+  for (let u = -380; u <= 380; u += 28) line([T(u, 22), T(u + 10, 58)], .4, '#d9b21e', 'butt'); g.globalAlpha = 1;
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t;
 }
-const airfield = groundMesh(new THREE.MeshBasicMaterial({ map: airfieldTex() }), 8);
-airfield.rotation.x = -Math.PI / 2; airfield.scale.set(4200, 4200, 1);
+// Drawn over the satellite picture with alpha blending that leaves the framebuffer alpha alone (passthrough never leaks through).
+const airfield = groundMesh(new THREE.MeshBasicMaterial({ map: airfieldTex(), blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+  blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), 8);
+airfield.position.copy(rwyAt((AF.A0 + AF.A1) / 2, (AF.C0 + AF.C1) / 2)); airfield.rotation.set(-Math.PI / 2, -RWY_HDG, 0, 'YXZ'); airfield.scale.set(AF.C1 - AF.C0, AF.A1 - AF.A0, 1);
 function runwayTex() {
   const W = 128, H = 4096, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), r = rng(5);
   g.fillStyle = '#4a4a48'; g.fillRect(0, 0, W, H);
@@ -991,8 +1074,8 @@ function runwayTex() {
   for (let y = 80 * m; y < H - 80 * m; y += 60 * m) g.fillRect(W / 2 - 1.5, y, 3, 30 * m); // centreline
   for (const end of [0, 1]) {
     for (let i = 0; i < 8; i++) { const x = 10 + i * 14 + (i >= 4 ? 6 : 0); const y = end ? H - 60 * m : 10 * m; g.fillRect(x, y, 8, 45 * m); } // piano keys
-    g.save(); g.translate(W / 2, end ? H - 120 * m : 120 * m); if (end) g.rotate(Math.PI);
-    g.scale(1, 2.2); g.font = 'bold 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(end ? '21' : '03', 0, 0); g.restore();
+    g.save(); g.translate(W / 2, end ? H - 120 * m : 120 * m); if (!end) g.rotate(Math.PI); // 03 reads upright on the approach from the south, 21 from the north
+    g.scale(1, 2.2); g.font = 'bold 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(end ? '03' : '21', 0, 0); g.restore();
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t;
 }
@@ -1007,16 +1090,56 @@ const hangars = new THREE.Group();
     m.makeTranslation(p.x, p.y, p.z); lights.setMatrixAt(i * 2 + (s > 0), m);
   }
   lights.renderOrder = 20; worldRoot.add(lights);
-  // hangars and buildings on the technical site (approximate)
-  const hm = new THREE.MeshLambertMaterial({ color: 0x9a9890 }), rm = new THREE.MeshLambertMaterial({ color: 0x5f625e });
-  const along = RWY_DIR, across = side; worldRoot.add(hangars);
-  const blocks = [[1000, -250, 60, 45, 16, hm], [1000, -150, 60, 45, 16, hm], [1000, 150, 60, 45, 16, hm], [1000, 250, 60, 45, 16, hm], [1120, 0, 40, 120, 9, rm], [860, 40, 12, 12, 22, rm]];
-  for (const [ac, al, w, d, h, mat] of blocks) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    b.position.copy(along).multiplyScalar(al).addScaledVector(across, ac); b.position.y = h / 2; b.rotation.y = -RWY_HDG; b.renderOrder = 20; hangars.add(b);
-  }
+  // technical site: four C-type hangars, the control tower with its lattice mast, and a workshop block
+  worldRoot.add(hangars);
+  try { buildTechSite(); } catch (e) { console.error(e); }
   worldRoot.add(new THREE.HemisphereLight(0xdde8ff, 0x55603f, 1.6));
   const sunL = new THREE.DirectionalLight(0xfff4e0, 1.6); sunL.position.copy(SUN); worldRoot.add(sunL);
+}
+
+function buildTechSite() {
+  const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+  const tx = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; };
+  const r = rng(31), Uw = rwyAt(BB.U[0], BB.U[1]).normalize(), rotY = Math.atan2(-Uw.z, Uw.x);
+  const place = (m, u, n, y) => { const [al, acr] = BB.tech(u, n); m.position.copy(rwyAt(al, acr, y)); m.rotation.y = rotY; m.renderOrder = 20; hangars.add(m); return m; };
+  // long walls: dark green cladding with a strip of windows, doors in the gable ends
+  const side = (() => { const [c, g] = cv(512, 64); g.fillStyle = '#4b5a3e'; g.fillRect(0, 0, 512, 64);
+    for (let x = 0; x < 512; x += 4) { g.fillStyle = `rgba(0,0,0,${.05 + r() * .08})`; g.fillRect(x, 0, 2, 64); }
+    for (let x = 10; x < 500; x += 16) { g.fillStyle = '#9aa9ab'; g.fillRect(x, 14, 12, 9); g.fillStyle = '#3a4434'; g.fillRect(x + 5.5, 14, 1, 9); }
+    g.fillStyle = 'rgba(30,30,25,.35)'; g.fillRect(0, 58, 512, 6); return tx(c); })();
+  const end = (() => { const [c, g] = cv(256, 64); g.fillStyle = '#4b5a3e'; g.fillRect(0, 0, 256, 64);
+    g.fillStyle = '#3c4533'; g.fillRect(14, 8, 228, 56); g.fillStyle = 'rgba(0,0,0,.35)'; for (let x = 14; x < 242; x += 19) g.fillRect(x, 8, 1.5, 56);
+    g.fillStyle = '#2c3127'; g.fillRect(14, 6, 228, 3); g.fillStyle = '#e8e4d6'; g.font = 'bold 9px sans-serif'; g.textAlign = 'center'; return tx(c); })();
+  const wallM = new THREE.MeshLambertMaterial({ map: side }), endM = new THREE.MeshLambertMaterial({ map: end }), flatM = new THREE.MeshLambertMaterial({ color: 0x4b5a3e });
+  const roofM = new THREE.MeshLambertMaterial({ color: 0x5d5f5a, side: THREE.DoubleSide });
+  const HL = 91, HD = 46, HH = 10.5, RISE = 5.5;
+  const hull = new THREE.BoxGeometry(HL, HH, HD);
+  const roof = (() => { const a = HL / 2 + .5, b = HD / 2 + .6, y = HH, t = HH + RISE;
+    const v = [[-a, y, -b], [a, y, -b], [a, t, 0], [-a, y, -b], [a, t, 0], [-a, t, 0], [-a, y, b], [-a, t, 0], [a, t, 0], [-a, y, b], [a, t, 0], [a, y, b],
+      [a, y, -b], [a, y, b], [a, t, 0], [-a, y, -b], [-a, t, 0], [-a, y, b]];
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(v.flat(), 3)); geo.computeVertexNormals(); return geo; })();
+  for (const [u, n] of BB.hangars) {
+    place(new THREE.Mesh(hull, [endM, endM, flatM, flatM, wallM, wallM]), u, n, HH / 2);
+    place(new THREE.Mesh(roof, roofM), u, n, 0);
+  }
+  // control tower facing the airfield between the hangar pairs
+  const towerSide = (() => { const [c, g] = cv(256, 128); g.fillStyle = '#ddd8ca'; g.fillRect(0, 0, 256, 128);
+    for (const y of [22, 78]) for (let x = 12; x < 244; x += 26) { g.fillStyle = '#39434a'; g.fillRect(x, y, 18, 26); }
+    g.fillStyle = 'rgba(0,0,0,.15)'; g.fillRect(0, 60, 256, 4); return tx(c); })();
+  const towerM = new THREE.MeshLambertMaterial({ map: towerSide }), creamM = new THREE.MeshLambertMaterial({ color: 0xddd8ca });
+  place(new THREE.Mesh(new THREE.BoxGeometry(18, 7.5, 11), [creamM, creamM, creamM, creamM, towerM, towerM]), 0, 108, 3.75);
+  place(new THREE.Mesh(new THREE.BoxGeometry(8.5, 3.2, 8.5), new THREE.MeshLambertMaterial({ color: 0x33424c, emissive: 0x1a252c })), 0, 108, 9.1);
+  place(new THREE.Mesh(new THREE.BoxGeometry(10, .45, 10), new THREE.MeshLambertMaterial({ color: 0x4e504c })), 0, 108, 10.9);
+  place(new THREE.Mesh(new THREE.BoxGeometry(19.4, .3, 12.4), new THREE.MeshLambertMaterial({ color: 0x6a6b66 })), 0, 108, 7.6);
+  // lattice mast beside the tower
+  const steel = new THREE.MeshLambertMaterial({ color: 0x8d9296 }), MH = 27;
+  for (const [du, dn] of [[-.8, -.8], [.8, -.8], [.8, .8], [-.8, .8]]) place(new THREE.Mesh(new THREE.BoxGeometry(.18, MH, .18), steel), 16 + du, 120 + dn, MH / 2);
+  for (let y = 2; y < MH; y += 3) for (const [du, dn, w, d] of [[0, -.8, 1.6, .1], [0, .8, 1.6, .1], [-.8, 0, .1, 1.6], [.8, 0, .1, 1.6]])
+    place(new THREE.Mesh(new THREE.BoxGeometry(w, .1, d), steel), 16 + du, 120 + dn, y);
+  const lamp = place(new THREE.Mesh(new THREE.SphereGeometry(.35, 10, 6), new THREE.MeshBasicMaterial({ color: 0xff3020 })), 16, 120, MH + .3); lamp.renderOrder = 21;
+  // workshop block behind the tower
+  place(new THREE.Mesh(new THREE.BoxGeometry(56, 6, 20), new THREE.MeshLambertMaterial({ color: 0x8a7f6c })), 0, 200, 3);
+  place(new THREE.Mesh(new THREE.BoxGeometry(57, .4, 21), new THREE.MeshLambertMaterial({ color: 0x55574f })), 0, 200, 6.2);
 }
 
 /* ================= airfield lighting, visible from many miles out ================= */
@@ -1026,7 +1149,6 @@ const lightGlow = (() => { const c = document.createElement('canvas'); c.width =
   gr.addColorStop(.45, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c); })();
 const lightMat = (size, opacity) => new THREE.PointsMaterial({ size, opacity, sizeAttenuation: false, map: lightGlow, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-const RWY_SIDE = new THREE.Vector3(Math.cos(RWY_HDG), 0, Math.sin(RWY_HDG)); // to the right when landing on 03
 const papi = { pts: null, units: [] };
 {
   const P = [], C = [];
@@ -1071,11 +1193,10 @@ function updatePapi() {
 
 /* ================= QRA shed: twin-bay hangar at the start of runway 03 ================= */
 // Local frame: origin at the front (door line) of our bay, -z points out of the doors along the runway, +x to the right.
-const QRA_GAP = 70; // metres of apron between the doors and the runway threshold
 let procJet = null;
 const beacons = []; // simple stand-in Lightning, replaced by the detailed model once it loads
 const qra = new THREE.Group();
-qra.position.copy(RWY_DIR).multiplyScalar(-RWY_LEN / 2 - QRA_GAP); qra.rotation.y = -RWY_HDG; worldRoot.add(qra);
+qra.position.copy(rwyAt(QRA_AT[0], QRA_AT[1])); qra.rotation.y = -QRA_HDG; worldRoot.add(qra);
 const BAY = 18, WALL = .5, EAVE = 7.8, APEX = 10.2, EXT_H = 10.8, DEEP = 26, DOOR_H = 7.6, DOOR_N = 8;
 const doors = { t: 0, opening: false, halves: [] };
 function layoutDoors(k) { // concertina doors: each bay splits in the middle and folds back to its jambs
@@ -1332,7 +1453,7 @@ function updateDoors(dt) {
 const START_LEN = 55;
 const START_STEPS = [[0, 'SCRAMBLE!\nFuel pumps on, QRA doors opening'], [3, 'Air pump on'], [6, 'Starting No.1 engine'],
   [11, 'No.1 engine lit, spooling up'], [23, 'Starting No.2 engine'], [29, 'No.2 engine lit, spooling up'],
-  [START_LEN, 'Both engines at 20%\nThrottle up, taxi out and roll onto runway 03']];
+  [START_LEN, 'Both engines at 20%\nThrottle up, taxi out and turn right onto runway 03']];
 function updateStart(dt) {
   if (ac.standby) return;
   if (ac.running) { ac.startT += dt; return; }
@@ -1492,8 +1613,8 @@ const AX_F = new THREE.Vector3(0, 0, -1), AX_R = new THREE.Vector3(1, 0, 0), AX_
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _ax = new THREE.Vector3(), _qa = new THREE.Quaternion(), _eu = new THREE.Euler(0, 0, 0, 'YXZ');
 function groundQ() { _eu.set(ac.pitch, -ac.hdg, 0, 'YXZ'); ac.q.setFromEuler(_eu); }
 function resetAircraft(quick) {
-  ac.pos.copy(qra.position).addScaledVector(RWY_DIR, -10); ac.pos.y = EYE; // parked inside the QRA shed
-  ac.hdg = RWY_HDG; ac.pitch = 0; ac.bank = 0; groundQ(); ac.v = 0; ac.thr = 0; ac.spool = 0; ac.reheat = false; ac.onGround = true; ac.crashed = 0; ac.mach = 0; ac.boomArmed = true;
+  ac.pos.copy(qra.position).addScaledVector(QRA_DIR, -10); ac.pos.y = EYE; // parked inside the QRA shed
+  ac.hdg = QRA_HDG; ac.pitch = 0; ac.bank = 0; groundQ(); ac.v = 0; ac.thr = 0; ac.spool = 0; ac.reheat = false; ac.onGround = true; ac.crashed = 0; ac.mach = 0; ac.boomArmed = true;
   $('thr').value = 0; syncRh();
   if (quick === true) readyInShed(); else if (quick === 'standby') standby(); else scramble();
 }
@@ -1904,7 +2025,6 @@ checkXR();
 setTimeout(async () => {
   const real = await initImagery();
   mapMesh.material.map = drawMap(real ? 1024 : 4096); mapMesh.material.needsUpdate = true;
-  if (real) { airfield.visible = false; hangars.visible = false; } // the real photo shows the airfield itself
   say(real ? 'Real satellite imagery loaded. Ready in the QRA shed at RAF Binbrook.' : 'Ready in the QRA shed at RAF Binbrook. The map is a simplified drawing here.');
   setupOffline();
 }, 30);
