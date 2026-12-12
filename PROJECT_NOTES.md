@@ -62,6 +62,10 @@ If the headset shows an old version, add ?v=NNNN to the address.
 - Cleethorpes Pier at 53.5611, -0.0267, bearing 060: 102 m on iron piles, walkway out to the white pavilion (Papa's) with green
   arched roof and the arched front facing the shore, shelter at the promenade end.
 
+## Added 12 Dec 21:30: testing shortcut
+- Trigger (index finger) skips the engine start: doors open, both engines at 20%, ready to taxi (skipStart). Works while
+  waiting in the shed (acts like A, then skips) and during the start-up; ignored once the engines are running.
+
 ## Removed at owner's request
 - Canopy frame spars (code still present in buildSpars(), not called).
 

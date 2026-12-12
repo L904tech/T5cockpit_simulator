@@ -82,7 +82,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
-  <p class="attr">Version 12 Dec 21:25 (Dock Tower and Cleethorpes Pier)</p>
+  <p class="attr">Version 12 Dec 21:30 (trigger skips the engine start)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1556,6 +1556,14 @@ function scramble() {
   showMsg(START_STEPS[0][1], 30);
   audioStartup();
 }
+function skipStart() { // testing: the trigger skips the start-up, engines straight to 20% and doors open, ready to taxi
+  if (ac.running || !ac.onGround || ac.crashed > 0) return;
+  ac.standby = false;
+  doors.t = 1; doors.opening = false; layoutDoors(1);
+  ac.running = true; ac.startT = START_LEN + 10;
+  showMsg('Start-up skipped\nBoth engines at 20%, doors open: ready to taxi', 5);
+  audioStartup(); buzz(.4, 60);
+}
 function readyInShed() { // after a crash: back in the shed, doors open, engines already running
   ac.standby = false;
   doors.t = 1; doors.opening = false; layoutDoors(1);
@@ -1943,7 +1951,7 @@ function readXR(dt, frame) {
   out.brake = b[1] ? b[1].value : 0; // side (grip) trigger = wheel brakes
   const pressed = i => !!(b[i] && b[i].pressed);
   const edge = i => { const now = pressed(i), was = xr.prev[i]; xr.prev[i] = now; return now && !was; };
-  const aEdge = edge(4), stickClick = edge(3);
+  const aEdge = edge(4), stickClick = edge(3), trigEdge = edge(0); // trigger (index finger)
   const sx = ax.length > 3 ? ax[2] : (ax[0] || 0), sy = ax.length > 3 ? ax[3] : (ax[1] || 0);
   const pose = frame && ref ? frame.getPose(src.gripSpace, ref) : null;
   if (pose) { const o = pose.transform.orientation; gripQ.set(o.x, o.y, o.z, o.w); }
@@ -1957,7 +1965,7 @@ function readXR(dt, frame) {
     if (xr.step === 3) { cal.coam = clamp(cal.coam - dz(sy) * m, -0.6, 0.15); cal.front = clamp(cal.front - dz(sx) * m, -1.6, -0.35); cal.side = Math.min(cal.side, cal.coam); }
     if (xr.step === 4) { cal.side = clamp(cal.side - dz(sy) * m, -0.8, cal.coam); }
     if (xr.step > 0) { buildTub(); fitCockpit(); placePanels(); }
-    if (aEdge) {
+    if (aEdge || (trigEdge && xr.step === 0 && !xr.fullCal)) { // waiting in the shed: the trigger works like A but skips the start-up
       if (xr.step === 0) {
         const cam = renderer.xr.getCamera(); const hp = new THREE.Vector3(), hq = new THREE.Quaternion(); cam.getWorldPosition(hp); cam.getWorldQuaternion(hq);
         const f = new THREE.Vector3(0, 0, -1).applyQuaternion(hq); f.y = 0; f.normalize();
@@ -1970,11 +1978,13 @@ function readXR(dt, frame) {
       if (!xr.fullCal || xr.step >= STEPS.length) {
         xr.cal = false; rails.visible = false; store.set('t5-cal', cal); store.set('t5-calibrated', true);
         resetAircraft(); // start the scramble from the QRA shed
+        if (trigEdge) skipStart();
       } else showMsg(STEPS[xr.step]);
     }
     return out;
   }
   if (stickClick) { hudOn = !hudOn; store.set('t5-hud', hudOn); }
+  if (trigEdge) skipStart();
   if (aEdge) { toggleReheat(); buzz(.5, 40); }
   if (Math.abs(sy) > .15) ac.thr = clamp(ac.thr - Math.sign(sy) * (Math.abs(sy) - .15) / .85 * .55 * dt, 0, 1);
   if (xr.neutralUp && pose) {
