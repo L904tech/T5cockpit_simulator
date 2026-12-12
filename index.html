@@ -82,7 +82,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
-  <p class="attr">Version 12 Dec 19:35 (VR button for the modelled cockpit)</p>
+  <p class="attr">Version 12 Dec 19:50 (runway lights dimmed)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1025,7 +1025,7 @@ const lightGlow = (() => { const c = document.createElement('canvas'); c.width =
   const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.2, 'rgba(255,255,255,.8)');
   gr.addColorStop(.45, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c); })();
-const lightMat = size => new THREE.PointsMaterial({ size, sizeAttenuation: false, map: lightGlow, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+const lightMat = (size, opacity) => new THREE.PointsMaterial({ size, opacity, sizeAttenuation: false, map: lightGlow, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
 const RWY_SIDE = new THREE.Vector3(Math.cos(RWY_HDG), 0, Math.sin(RWY_HDG)); // to the right when landing on 03
 const papi = { pts: null, units: [] };
 {
@@ -1042,7 +1042,7 @@ const papi = { pts: null, units: [] };
     for (const d of [150, 300, 450, 600, 750]) if (end > 0 || d > 100) for (let x = -15 + (d === 300 ? -6 : 0); x <= 15 + (d === 300 ? 6 : 0); x += 3) at(th + end * d, x, 1.5, WHITE); // cross bars
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-  const pts = new THREE.Points(g, lightMat(5)); pts.renderOrder = 28; pts.frustumCulled = false; worldRoot.add(pts);
+  const pts = new THREE.Points(g, lightMat(5, .5)); // runway and approach lights at half brightness pts.renderOrder = 28; pts.frustumCulled = false; worldRoot.add(pts);
   // PAPI on the left of each touchdown zone: 4 lights, red below the 3° glide path, white above
   const PP = [], PC = [];
   for (const end of [-1, 1]) {
@@ -1055,7 +1055,7 @@ const papi = { pts: null, units: [] };
     }
   }
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(PP, 3)); pg.setAttribute('color', new THREE.Float32BufferAttribute(PC, 3));
-  papi.pts = new THREE.Points(pg, lightMat(7)); papi.pts.renderOrder = 28; papi.pts.frustumCulled = false; worldRoot.add(papi.pts);
+  papi.pts = new THREE.Points(pg, lightMat(7, .75)); // PAPI a little brighter so it stays readable papi.pts.renderOrder = 28; papi.pts.frustumCulled = false; worldRoot.add(papi.pts);
 }
 function updatePapi() {
   const col = papi.pts.geometry.attributes.color;
