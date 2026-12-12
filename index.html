@@ -73,6 +73,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
   <p class="st" id="status">Drawing North Lincolnshire…</p>
   <div class="row">
     <button class="btn primary" id="enter" disabled>Checking for mixed reality…</button>
+    <button class="btn" id="enterVR" hidden>Enter VR (modelled cockpit)</button>
     <button class="btn" id="dl" hidden>Download for offline</button>
   </div>
   <div class="row" style="margin-top:8px">
@@ -81,7 +82,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
-  <p class="attr">Version 12 Dec 19:30 (modelled T5 cockpit on screen)</p>
+  <p class="attr">Version 12 Dec 19:35 (VR button for the modelled cockpit)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1836,7 +1837,9 @@ async function enterXR(mode) {
 async function checkXR() {
   let ar = false, vr = false;
   try { if (navigator.xr) { ar = await navigator.xr.isSessionSupported('immersive-ar'); vr = await navigator.xr.isSessionSupported('immersive-vr'); } } catch (e) {}
-  if (ar) { enterBtn.textContent = 'Enter cockpit (mixed reality)'; enterBtn.disabled = false; enterBtn.onclick = () => enterXR('immersive-ar'); }
+  if (ar) { enterBtn.textContent = 'Enter cockpit (mixed reality)'; enterBtn.disabled = false; enterBtn.onclick = () => enterXR('immersive-ar');
+    // the Quest 3 can also run full VR, which shows the modelled cockpit and instruments instead of the real one
+    if (vr) { const b = $('enterVR'); b.hidden = false; b.onclick = () => enterXR('immersive-vr'); } }
   else if (vr) { enterBtn.textContent = 'Enter VR (no passthrough)'; enterBtn.disabled = false; enterBtn.onclick = () => enterXR('immersive-vr'); }
   else { enterBtn.textContent = 'Open in the Quest Browser to fly in mixed reality'; enterBtn.disabled = true; }
 }
