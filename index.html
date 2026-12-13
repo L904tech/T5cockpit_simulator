@@ -82,7 +82,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
-  <p class="attr">Version 13 Dec 16:50 (radar screens: scan animation)</p>
+  <p class="attr">Version 13 Dec 17:45 (sharper Mach strip)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -573,11 +573,13 @@ function compassCard(S, nav) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 function machTape() {
-  const W = CPQ ? 1024 : 2048, H = 64, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  // Drawn at twice the old height, with anisotropic filtering, so the figures stay sharp when the strip is seen at an angle
+  const W = CPQ ? 2048 : 4096, H = 128, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   g.fillStyle = '#0c0d0e'; g.fillRect(0, 0, W, H); g.strokeStyle = g.fillStyle = IVORY; g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (let i = 1; i <= Math.round(MACH_MAX * 20); i++) { const m = i / 20, x = m / MACH_MAX * W, maj = i % 2 === 0; g.lineWidth = maj ? 3 : 2; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, maj ? 16 : 9); g.stroke();
-    if (maj && m >= .3) { const txt = m < 1 ? '0·' + Math.round(m * 10) : m.toFixed(1).replace('.', '·'); g.font = `700 ${W / 52}px "Arial Narrow", Arial, sans-serif`; g.fillText(txt, x, 40); if (i === 40) { g.lineWidth = 2.5; g.strokeRect(x - W / 60, 24, W / 30, 32); } } }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(MACH_SPAN / MACH_MAX, 1); return t;
+  const k = H / 64; // scale of the old 64-pixel-high layout
+  for (let i = 1; i <= Math.round(MACH_MAX * 20); i++) { const m = i / 20, x = m / MACH_MAX * W, maj = i % 2 === 0; g.lineWidth = (maj ? 3 : 2) * k; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, (maj ? 16 : 9) * k); g.stroke();
+    if (maj && m >= .3) { const txt = m < 1 ? '0·' + Math.round(m * 10) : m.toFixed(1).replace('.', '·'); g.font = `700 ${W / 52}px "Arial Narrow", Arial, sans-serif`; g.fillText(txt, x, 40 * k); if (i === 40) { g.lineWidth = 2.5 * k; g.strokeRect(x - W / 60, 24 * k, W / 30, 32 * k); } } }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; t.repeat.set(MACH_SPAN / MACH_MAX, 1); return t;
 }
 // radar screens (pilot's top left, instructor's on the right): the owner's animation of the AI display, upright.
 // Static graticule drawn once; each update draws the scan band of dots sweeping left and right (about 0.7 s each way).
