@@ -87,3 +87,7 @@ If the headset shows an old version, add ?v=NNNN to the address.
 - Orange dot at the top centre of the window is the power-off flag: showing until an engine passes 15% (GEN caption out),
   tape at its stop and the Mach tape parked with 2·0 under 500 kt, as in the photo. The old moving round pointer is gone.
 - Removed the big box over the right of the coaming: on the real aircraft those are rubber boots, not instruments.
+- 13 Dec 16:30: Mach labels below 1 now read 0·4, 0·5 ... as on the owner's second photo. The round mark seen on one
+  strip (about 340 kt) is not on the other, so it is left out. The Mach tape's rest position differs between the two
+  photos (2·0 under ~500 kt on one, 0·6 under ~300 kt on the other); here it parks with 2·0 under 500 kt at load and
+  otherwise stays where it was when power went.
