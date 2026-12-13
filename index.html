@@ -82,7 +82,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
-  <p class="attr">Version 13 Dec 17:45 (sharper Mach strip)</p>
+  <p class="attr">Version 13 Dec 18:05 (Lightning performance tuned)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1764,13 +1764,15 @@ function standby() {
   if (!renderer.xr.isPresenting) showMsg('Ready in the QRA shed\nPress Scramble (or Enter) to start');
 }
 resetAircraft('standby');
-const G = 9.81, DRAG = 1.3e-4;
+const G = 9.81, DRAG = 7.47e-5;
 // Simple atmosphere and transonic drag, tuned to the Lightning: about Mach 0.9 flat out at low level,
 // dry power stalls just below Mach 1 (reheat punches through), and about Mach 2.3 with reheat around 40,000 ft.
 const R11 = Math.exp(-11000 / 8500);
-const DRAG_M = [[0, 1], [.85, 1], [1.05, 1.6], [1.3, 1.25], [2.0, .62], [2.27, .5], [2.4, .9], [2.6, 2.5]];
+// Tuned to the owner's figures: just over Mach 1 flat out at sea level, ~50,000 ft/min initial climb,
+// 36,000 ft in about 2 to 2.5 minutes from brake release, Mach 2+ at 40,000 ft (about 3 minutes from Mach 1).
+const DRAG_M = [[0, 1], [.85, 1], [1.05, 1.6], [1.3, 1.0], [1.6, .8], [2.0, .66], [2.2, .6], [2.35, 1.0], [2.6, 3]];
 function dragRise(M) { for (let i = 1; i < DRAG_M.length; i++) if (M < DRAG_M[i][0]) { const [m0, f0] = DRAG_M[i - 1], [m1, f1] = DRAG_M[i]; return f0 + (f1 - f0) * (M - m0) / (m1 - m0); } return DRAG_M[DRAG_M.length - 1][1]; }
-function atmos(h) { const rho = Math.exp(-h / 8500); return { rho, a: Math.max(295, 340 - .0041 * h), lapse: Math.pow(rho, .35) * Math.pow(Math.min(1, rho / R11), .7) }; }
+function atmos(h) { const rho = Math.exp(-h / 8500); return { rho, a: Math.max(295, 340 - .0041 * h), lapse: Math.pow(rho, .7) * Math.pow(Math.min(1, rho / R11), .7) }; }
 function stepFlight(dt, pIn, rIn, brake) {
   ac.braking = ac.onGround && brake > .05;
   if (ac.crashed > 0) { ac.crashed -= dt; if (ac.crashed <= 0) resetAircraft(true); return; }
@@ -1778,7 +1780,7 @@ function stepFlight(dt, pIn, rIn, brake) {
   ac.spool += (ac.thr - ac.spool) * Math.min(1, dt / 1.4);
   if (doors.t < 1 || !ac.running) { ac.v = 0; return; } // brakes on until the doors are open and both engines are running
   const atm = atmos(Math.max(0, ac.pos.y - EYE));
-  const thrust = (ac.spool * 8.5 + (ac.reheat ? 7.5 * Math.max(.4, ac.spool) : 0)) * atm.lapse;
+  const thrust = (ac.spool * 7.0 + (ac.reheat ? 7.6 * Math.max(.4, ac.spool) : 0)) * atm.lapse;
   const eff = clamp((ac.v - 40) / 50, 0, 1);
   let acc = thrust - DRAG * dragRise(ac.v / atm.a) * atm.rho * ac.v * ac.v - G * Math.sin(ac.pitch);
   if (ac.onGround) {
