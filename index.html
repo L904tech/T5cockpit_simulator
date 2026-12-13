@@ -82,7 +82,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
-  <p class="attr">Version 12 Dec 21:30 (trigger skips the engine start)</p>
+  <p class="attr">Version 13 Dec 16:20 (strip speed: white IAS tape, orange power flag; rubber boots removed)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -192,7 +192,7 @@ function setMaskMode(xr) { maskMat.colorWrite = !xr; maskMat.needsUpdate = true;
 // Layout follows the photos: OR946 group (strip speed I.A.S./Mach, attitude display, navigation display, altimeter
 // with counter, rate of climb) on the raised centre panel, standby and engine instruments on the left, radar hood
 // top left, sight on the coaming, autopilot and UHF controllers below, standard warning panel and armament select
-// to the right, the instructor's big radar visor and a smaller hood on the right, two sticks, brown leather seats.
+// to the right, a smaller radar hood on the right, two sticks, brown leather seats.
 maskMat.color.set(0x1e2023);
 const CPQ = /OculusBrowser|Quest/i.test(navigator.userAgent);
 const CPLITE = typeof LITE !== 'undefined' ? LITE : 0;
@@ -337,6 +337,14 @@ const IAS_PTS = [[0, .015], [100, .06], [150, .18], [200, .29], [300, .46], [400
 function iasPos(v) { v = clamp(v, 0, 700); for (let i = 1; i < IAS_PTS.length; i++) if (v <= IAS_PTS[i][0]) { const [a, pa] = IAS_PTS[i - 1], [b, pb] = IAS_PTS[i]; return pa + (pb - pa) * (v - a) / (b - a); } return .975; }
 const STRIP = { x0: .14, x1: .41, top: -.141, mid: -.157, low: -.163, bot: -.181 };
 const MACH_SPAN = .82, MACH_MAX = 3.2; // Mach shown across the window, Mach covered by the tape
+// indicated (calibrated) airspeed in knots from Mach and height in metres: ISA static pressure and pitot impact pressure,
+// so IAS falls with height for the same true speed while Mach does not
+const qcP = M => M <= 1 ? Math.pow(1 + .2 * M * M, 3.5) - 1 : Math.pow(1.2 * M * M, 3.5) * Math.pow(2.4 / (2.8 * M * M - .4), 2.5) - 1;
+function iasKt(M, h) {
+  const d = h <= 11000 ? Math.pow(1 - 2.25577e-5 * h, 5.2559) : .22336 * Math.exp(-(h - 11000) / 6341.6), r = d * qcP(M);
+  if (r <= .8929) return 661.47 * Math.sqrt(5 * (Math.pow(r + 1, 2 / 7) - 1));
+  let lo = 1, hi = 4; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (qcP(m) < r) lo = m; else hi = m; } return 661.47 * lo;
+}
 
 // Instrument layout (metres, default frame). k = kind; dynamic ones get needles or moving parts.
 const GAUGES = [
@@ -407,7 +415,6 @@ function drawPanelTexture() {
     g.lineWidth = Math.max(1, K(maj ? .0008 : .0005)); g.beginPath(); g.moveTo(x, Y(STRIP.mid)); g.lineTo(x, Y(STRIP.mid + (maj ? .0045 : .0025))); g.stroke();
   }
   for (const v of [100, 150, 200, 300, 400, 500, 600]) text(String(v), STRIP.x0 + iasPos(v) * (STRIP.x1 - STRIP.x0), -.1465, .0068, IVORY, 'center', 700);
-  { const x = X(STRIP.x0 + iasPos(272) * (STRIP.x1 - STRIP.x0)); g.fillStyle = '#d9781e'; g.beginPath(); g.arc(x, Y(-.1465), K(.0028), 0, 7); g.fill(); } // command speed bug
   // glass of the strip, slightly scratched
   g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(X(STRIP.x0), Y(STRIP.top), K(STRIP.x1 - STRIP.x0), K(.006));
   for (let i = 0; i < 12; i++) { g.strokeStyle = `rgba(255,255,255,${.06 + r() * .1})`; g.lineWidth = 1; const x = X(STRIP.x0 + r() * .27), y = Y(STRIP.top - r() * .04); g.beginPath(); g.moveTo(x, y); g.lineTo(x + K(.005 + r() * .02), y + K((r() - .5) * .01)); g.stroke(); }
@@ -572,7 +579,6 @@ function machTape() {
     if (maj && m >= .3) { const txt = m < 1 ? '·' + Math.round(m * 10) : m.toFixed(1).replace('.', '·'); g.font = `700 ${W / 52}px "Arial Narrow", Arial, sans-serif`; g.fillText(txt, x, 40); if (i === 40) { g.lineWidth = 2.5; g.strokeRect(x - W / 60, 24, W / 30, 32); } } }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(MACH_SPAN / MACH_MAX, 1); return t;
 }
-function pointerTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.strokeStyle = '#f2efe6'; g.lineWidth = 7; g.beginPath(); g.arc(32, 32, 22, 0, 7); g.stroke(); g.fillStyle = '#f2efe6'; g.fillRect(6, 28, 52, 8); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 function lightBarTex() { // the tank lights on the coaming: WG PRT ... WG STB
   const c = document.createElement('canvas'); c.width = 512; c.height = 64; const g = c.getContext('2d'), r = rng(5);
   g.fillStyle = '#4c555c'; g.fillRect(0, 0, 512, 64); wearRect(g, r, 0, 0, 512, 64, 4, 1, CHIP_GREY);
@@ -648,13 +654,7 @@ function buildCockpitT5() {
   cpAdd(Box(.003, .055, .003), M.metal, -.02, -.08, DF + .09, -.35); cpAdd(Box(.003, .055, .003), M.metal, .044, -.08, DF + .09, -.35);
   const glass = cpAdd(new THREE.PlaneGeometry(.07, .058), M.glass, .012, -.075, DF + .095, -.35, 0, 0, null, { dyn: true, ro: 20 });
   cpAdd(Box(.03, .025, .03), M.red, .075, -.112, DF + .085); cpAdd(Cyl(.011, .011, .012, 14), M.metal, .1, -.112, DF + .1, Math.PI / 2); cpAdd(Cyl(.007, .007, .014, 10), M.red, .1, -.112, DF + .101, Math.PI / 2);
-  // instructor's big radar visor over the right of the coaming, and a smaller hood further right
-  { const h = new THREE.Group(); h.position.set(.565, -.072, DF + .1); h.rotation.set(-.15, -.05, 0); cpRoot.add(h);
-    cpAdd(Box(.25, .095, .2), M.black, 0, 0, 0, 0, 0, 0, h, { uv: 3 });
-    for (const x of [-.062, .062]) cpAdd(new THREE.PlaneGeometry(.108, .078), M.hole, x, .002, .1005, 0, 0, 0, h);
-    cpAdd(Box(.006, .085, .01), M.black, 0, 0, .098, 0, 0, 0, h, { uv: 3 });
-    h.userData.merge = true; }
-  cpAdd(Box(.23, .065, .09), M.black, .565, -.15, DF + .045, 0, 0, 0, null, { uv: 3 }); // its mounting on the coaming
+  // rubber boots over the right of the coaming removed at the owner's request (not instruments); smaller hood further right
   cpAdd(Box(.1, .085, .1), M.black, .81, -.207, DF + .05, 0, 0, 0, null, { uv: 3 }); cpAdd(new THREE.PlaneGeometry(.084, .07), M.hole, .81, -.207, DF + .1005);
   // knobs and switches in 3D
   knobZ(.066, -.29, .0055, .012); knobZ(.29, -.333, .0065, .012); knobZ(.398, -.333, .0065, .012); cpAdd(Box(.02, .01, .008), M.dark, .342, -.336, DF + .005); // alt setting, HDG, SYN, ILS
@@ -741,12 +741,13 @@ function buildCockpitT5() {
     cpAdd(new THREE.CircleGeometry(gd.r * .1, 12), hubMat, gd.x, gd.y, DF + .009, 0, 0, 0, null, { dyn: true, ro: -6 });
     cpDyn.needles.push(n);
   }
-  // strip speed: moving Mach tape and the speed pointer
+  // strip speed: moving Mach tape, the white speed tape and the orange power-off flag
   cpDyn.tape = machTape();
+  cpDyn.tape.offset.x = 2 / MACH_MAX - iasPos(500) * cpDyn.tape.repeat.x; // at rest, as in the photo: 2·0 under 500 kt
   cpAdd(new THREE.PlaneGeometry(STRIP.x1 - STRIP.x0, STRIP.low - STRIP.bot), cpMat(0xffffff, { map: cpDyn.tape }), (STRIP.x0 + STRIP.x1) / 2, (STRIP.low + STRIP.bot) / 2, DF + .0035, 0, 0, 0, null, { dyn: true, ro: -9 });
-  cpDyn.ptr = new THREE.Group(); cpDyn.ptr.position.set(STRIP.x0, 0, DF + .005); cpRoot.add(cpDyn.ptr);
-  cpAdd(new THREE.PlaneGeometry(.0095, .0095), cpMat(0xffffff, { map: pointerTex(), transparent: true, alphaTest: .4 }), 0, (STRIP.mid + STRIP.low) / 2, 0, 0, 0, 0, cpDyn.ptr, { ro: -7 });
-  cpAdd(new THREE.PlaneGeometry(.0007, STRIP.top - STRIP.bot), cpMat(0xf1ecdc, { transparent: true, opacity: .55 }), 0, (STRIP.top + STRIP.bot) / 2, -.0005, 0, 0, 0, cpDyn.ptr, { ro: -7 });
+  { const geo = new THREE.PlaneGeometry(1, STRIP.mid - STRIP.low); geo.translate(.5, 0, 0); // grows rightwards from the left stop
+    cpDyn.ias = cpAdd(geo, cpMat(0xf3f1ea), STRIP.x0, (STRIP.mid + STRIP.low) / 2, DF + .004, 0, 0, 0, null, { dyn: true, ro: -8 }); cpDyn.ias.scale.x = .0001; }
+  cpDyn.flag = cpAdd(new THREE.CircleGeometry(.0028, 16), cpMat(0xd9781e), STRIP.x0 + .425 * (STRIP.x1 - STRIP.x0), -.1455, DF + .005, 0, 0, 0, null, { dyn: true, ro: -7 });
   // lamps
   const lamp = (key, x, y, w, h, on, round) => { const m = cpAdd(round ? new THREE.CircleGeometry(w / 2, 14) : new THREE.PlaneGeometry(w, h), cpMat(0x222222), x, y, DF + .005, 0, 0, 0, null, { dyn: true, ro: -9 }); cpDyn.lamps[key] = { m, on: new THREE.Color(on), off: new THREE.Color(0x2a2522) }; };
   lamp('rh1', -.19, -.302, .022, .0095, 0xff7a1a); lamp('rh2', -.132, -.302, .022, .0095, 0xff7a1a);
@@ -792,11 +793,12 @@ function updateCockpitT5b(dt, stickIn) {
   }
   cpDyn.prevF.copy(_cf); cpDyn.lastY = ac.pos.y;
   const kt = ac.v * 1.94384, ft = Math.max(0, ac.pos.y - EYE) * 3.28084, now = new Date();
+  const ias = iasKt(ac.mach || 0, Math.max(0, ac.pos.y - EYE));
   const hrs = now.getHours() % 12 + now.getMinutes() / 60, mins = now.getMinutes() + now.getSeconds() / 60;
   const r1 = engineRpmN(1), r2 = engineRpmN(2), psi = 3.05 * clamp(Math.max(r1, r2) / 18, 0, 1) + (Math.max(r1, r2) > 18 ? .1 * Math.sin(now / 900) : 0);
   const jpt = r => r < 1 ? 15 : r < 20 ? 15 + r * 32 : 450 + (r - 20) * 3.4 + (ac.reheat ? 60 : 0);
   const ang = {
-    asiS: [SCALE.asi(kt)], vsi: [SCALE.vsi(cpDyn.vs)], g: [SCALE.g(cpDyn.g)],
+    asiS: [SCALE.asi(ias)], vsi: [SCALE.vsi(cpDyn.vs)], g: [SCALE.g(cpDyn.g)],
     alt946: [(ft % 1000) / 1000 * 360], altS: [(ft % 10000) / 10000 * 360, (ft % 1000) / 1000 * 360],
     rpm1: [SCALE.rpm(r1)], rpm2: [SCALE.rpm(r2)], jpt1: [SCALE.jpt(jpt(r1))], jpt2: [SCALE.jpt(jpt(r2))],
     fuel1: [SCALE.fuel(cpDyn.fuel)], fuel2: [SCALE.fuel(cpDyn.fuel * .985)], psi: [SCALE.psi(psi)],
@@ -804,9 +806,13 @@ function updateCockpitT5b(dt, stickIn) {
   };
   for (const n of cpDyn.needles) { const a = ang[n.k] || ang[n.k.replace(/[12]$/, '')]; if (a) n.m.forEach((m, i) => { m.rotation.z = -a[i] * D2R; }); }
   for (const m of cpDyn.cards) m.rotation.z = ac.hdg;
-  // strip speed: pointer moves along the fixed speed scale, the Mach tape slides so it reads Mach at the pointer
-  const p = iasPos(kt); cpDyn.ptr.position.x = STRIP.x0 + p * (STRIP.x1 - STRIP.x0);
-  cpDyn.tape.offset.x = (ac.mach || 0) / MACH_MAX - p * cpDyn.tape.repeat.x;
+  // strip speed: the white tape grows along the fixed IAS scale and its leading edge reads IAS; the Mach tape slides
+  // (right to left as height increases) so the same edge reads Mach. Unpowered: tape at the stop, orange flag showing.
+  const iPw = ac.crashed <= 0 && ac.running && Math.max(r1, r2) >= 15;
+  cpDyn.flag.visible = !iPw;
+  if (iPw) { const p = iasPos(ias); cpDyn.ias.scale.x = Math.max(.0001, p * (STRIP.x1 - STRIP.x0));
+    cpDyn.tape.offset.x = (ac.mach || 0) / MACH_MAX - p * cpDyn.tape.repeat.x; }
+  else cpDyn.ias.scale.x = .0001;
   // navigation display: bearing pointer and range to Binbrook
   const brg = Math.atan2(-ac.pos.x, ac.pos.z); cpDyn.brg.rotation.z = -(brg - ac.hdg);
   const nm = Math.min(999, Math.round(Math.hypot(ac.pos.x, ac.pos.z) / 1852));

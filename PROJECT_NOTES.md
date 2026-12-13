@@ -78,3 +78,12 @@ If the headset shows an old version, add ?v=NNNN to the address.
 - Owner may self-host on a Synology DS223j over Tailscale (Web Station + `tailscale serve`); each build also uploads
   a "T5cockpit-site-for-own-server" artifact (complete site incl. imagery) for copying to the NAS.
 - Owner may make the repos private later (free plan would unpublish Pages).
+
+## Added 13 Dec 16:20: strip speed as the real instrument (owner's description and photo)
+- Shared cockpit block, identical in both repos. IAS scale fixed; a white tape grows left to right and its leading edge
+  reads IAS on the scale above and Mach on the sliding tape below (Mach tape moves right to left as height increases).
+- Strip and standby ASI now show indicated (calibrated) airspeed from Mach and ISA pressure (iasKt), not true airspeed,
+  so IAS falls with height for the same Mach. The text readout still shows true airspeed.
+- Orange dot at the top centre of the window is the power-off flag: showing until an engine passes 15% (GEN caption out),
+  tape at its stop and the Mach tape parked with 2·0 under 500 kt, as in the photo. The old moving round pointer is gone.
+- Removed the big box over the right of the coaming: on the real aircraft those are rubber boots, not instruments.
