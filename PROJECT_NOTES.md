@@ -92,3 +92,11 @@ If the headset shows an old version, add ?v=NNNN to the address.
   photos (2·0 under ~500 kt on one, 0·6 under ~300 kt on the other); here it parks with 2·0 under 500 kt at load and
   otherwise stays where it was when power went.
 - 13 Dec 16:35: at load the Mach tape now parks like the owner's second strip, 0·6 under 300 kt (was 2·0 under 500 kt).
+
+## Added 13 Dec 16:50: radar screens animated (owner's video, rotated upright)
+- Shared cockpit block (radarInit / radarDraw, identical in both repos). One canvas texture shown on the pilot's radar
+  screen (top left) and the instructor's hood on the right; visible once the instruments have power.
+- Graticule: range 0–10 up the left, azimuth 40–0–40 along the bottom, elevation scale -40 to -10 on the right with a
+  marker, horizon bars with end triangles and centre tick, short lines above centre, the circle. A band of dots sweeps
+  left and right across about ±37° at the video's rate (about 1.4 s for a full back-and-forth). 256 px and every other
+  frame on Quest, 512 px every frame on desktop.

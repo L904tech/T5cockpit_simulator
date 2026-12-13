@@ -82,7 +82,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
-  <p class="attr">Version 13 Dec 16:35 (strip speed: white IAS tape, orange power flag, 0·4 style Mach labels; rubber boots removed)</p>
+  <p class="attr">version 13 Dec 16:50 (radar screens: scan animation)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -579,6 +579,37 @@ function machTape() {
     if (maj && m >= .3) { const txt = m < 1 ? '0·' + Math.round(m * 10) : m.toFixed(1).replace('.', '·'); g.font = `700 ${W / 52}px "Arial Narrow", Arial, sans-serif`; g.fillText(txt, x, 40); if (i === 40) { g.lineWidth = 2.5; g.strokeRect(x - W / 60, 24, W / 30, 32); } } }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(MACH_SPAN / MACH_MAX, 1); return t;
 }
+// radar screens (pilot's top left, instructor's on the right): the owner's animation of the AI display, upright.
+// Static graticule drawn once; each update draws the scan band of dots sweeping left and right (about 0.7 s each way).
+const RADAR = { N: CPQ ? 256 : 512 };
+function radarInit() {
+  const N = RADAR.N, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; };
+  const bg = mk(), g = bg.getContext('2d'), P = v => v * N, ink = '#cfe0ff';
+  g.fillStyle = '#070b1e'; g.fillRect(0, 0, N, N);
+  g.strokeStyle = g.fillStyle = ink; g.lineWidth = Math.max(1, N / 300); g.textBaseline = 'middle';
+  const line = (x0, y0, x1, y1, w) => { g.lineWidth = Math.max(1, N / (w || 300)); g.beginPath(); g.moveTo(P(x0), P(y0)); g.lineTo(P(x1), P(y1)); g.stroke(); };
+  g.font = `600 ${N / 22}px "Arial Narrow", Arial, sans-serif`;
+  g.textAlign = 'center'; [['40', .1], ['20', .28], ['0', .46], ['20', .64], ['40', .82]].forEach(([t, x]) => g.fillText(t, P(x), P(.955)));
+  g.textAlign = 'left'; [['10', .08], ['8-', .23], ['6-', .38], ['4-', .54], ['2-', .7], ['0-', .86]].forEach(([t, y]) => g.fillText(t, P(.025), P(y)));
+  [['-40', .11], ['-30', .26], ['-20', .42], ['-10', .58], ['-0', .76], ['-10', .95]].forEach(([t, y]) => g.fillText(t, P(.915), P(y)));
+  line(.9, .09, .9, .95); line(.85, .705, .9, .705, 120);                                  // elevation scale and its marker
+  line(.12, .43, .84, .43); line(.21, .48, .42, .48); line(.44, .48, .54, .48); line(.56, .48, .78, .48); line(.49, .43, .49, .48); // horizon bars
+  g.lineWidth = Math.max(1, N / 300);
+  g.beginPath(); g.moveTo(P(.115), P(.445)); g.lineTo(P(.14), P(.46)); g.lineTo(P(.115), P(.475)); g.closePath(); g.stroke();
+  g.beginPath(); g.moveTo(P(.845), P(.475)); g.lineTo(P(.82), P(.49)); g.lineTo(P(.845), P(.505)); g.closePath(); g.stroke();
+  line(.46, .38, .56, .38); line(.48, .30, .54, .30); line(.46, .25, .56, .25); line(.47, .1, .53, .1, 80); line(.44, .115, .56, .115);
+  g.beginPath(); g.arc(P(.64), P(.34), P(.045), 0, 7); g.stroke();
+  const c = mk(); RADAR.bg = bg; RADAR.g = c.getContext('2d'); RADAR.tex = new THREE.CanvasTexture(c); RADAR.tex.colorSpace = THREE.SRGBColorSpace; RADAR.t = 0;
+  radarDraw(0); return RADAR.tex;
+}
+function radarDraw(dt) {
+  const N = RADAR.N, g = RADAR.g; RADAR.t += dt;
+  const ph = (RADAR.t / 1.43) % 1, x = .2 + .58 * (ph < .5 ? ph * 2 : 2 - ph * 2); // triangle wave across the azimuth scale
+  g.drawImage(RADAR.bg, 0, 0); g.fillStyle = '#d8e6ff';
+  const col = N / 64, d = Math.max(1, N / 220);
+  for (let i = 0; i < 360; i++) { const cx = Math.round((x + (Math.random() - .5) * .12) * N / col) * col; g.fillRect(cx, (.1 + Math.random() * .83) * N, d, d * 1.6); }
+  RADAR.tex.needsUpdate = true;
+}
 function lightBarTex() { // the tank lights on the coaming: WG PRT ... WG STB
   const c = document.createElement('canvas'); c.width = 512; c.height = 64; const g = c.getContext('2d'), r = rng(5);
   g.fillStyle = '#4c555c'; g.fillRect(0, 0, 512, 64); wearRect(g, r, 0, 0, 512, 64, 4, 1, CHIP_GREY);
@@ -747,6 +778,9 @@ function buildCockpitT5() {
   cpAdd(new THREE.PlaneGeometry(STRIP.x1 - STRIP.x0, STRIP.low - STRIP.bot), cpMat(0xffffff, { map: cpDyn.tape }), (STRIP.x0 + STRIP.x1) / 2, (STRIP.low + STRIP.bot) / 2, DF + .0035, 0, 0, 0, null, { dyn: true, ro: -9 });
   { const geo = new THREE.PlaneGeometry(1, STRIP.mid - STRIP.low); geo.translate(.5, 0, 0); // grows rightwards from the left stop
     cpDyn.ias = cpAdd(geo, cpMat(0xf3f1ea), STRIP.x0, (STRIP.mid + STRIP.low) / 2, DF + .004, 0, 0, 0, null, { dyn: true, ro: -8 }); cpDyn.ias.scale.x = .0001; }
+  { const m = cpMat(0xffffff, { map: radarInit() });
+    cpDyn.radar = [cpAdd(new THREE.PlaneGeometry(.086, .08), m, -.13, -.155, DF + .0872, 0, 0, 0, null, { dyn: true, ro: -8 }),
+      cpAdd(new THREE.PlaneGeometry(.082, .068), m, .81, -.207, DF + .1012, 0, 0, 0, null, { dyn: true, ro: -8 })]; }
   cpDyn.flag = cpAdd(new THREE.CircleGeometry(.0028, 16), cpMat(0xd9781e), STRIP.x0 + .425 * (STRIP.x1 - STRIP.x0), -.1455, DF + .005, 0, 0, 0, null, { dyn: true, ro: -7 });
   // lamps
   const lamp = (key, x, y, w, h, on, round) => { const m = cpAdd(round ? new THREE.CircleGeometry(w / 2, 14) : new THREE.PlaneGeometry(w, h), cpMat(0x222222), x, y, DF + .005, 0, 0, 0, null, { dyn: true, ro: -9 }); cpDyn.lamps[key] = { m, on: new THREE.Color(on), off: new THREE.Color(0x2a2522) }; };
@@ -810,6 +844,8 @@ function updateCockpitT5b(dt, stickIn) {
   // (right to left as height increases) so the same edge reads Mach. Unpowered: tape at the stop, orange flag showing.
   const iPw = ac.crashed <= 0 && ac.running && Math.max(r1, r2) >= 15;
   cpDyn.flag.visible = !iPw;
+  for (const m of cpDyn.radar) m.visible = iPw;
+  if (iPw && (!CPQ || cpDyn.frame % 2 === 0)) radarDraw(CPQ ? dt * 2 : dt);
   if (iPw) { const p = iasPos(ias); cpDyn.ias.scale.x = Math.max(.0001, p * (STRIP.x1 - STRIP.x0));
     cpDyn.tape.offset.x = (ac.mach || 0) / MACH_MAX - p * cpDyn.tape.repeat.x; }
   else cpDyn.ias.scale.x = .0001;
