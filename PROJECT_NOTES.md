@@ -100,3 +100,12 @@ If the headset shows an old version, add ?v=NNNN to the address.
   marker, horizon bars with end triangles and centre tick, short lines above centre, the circle. A band of dots sweeps
   left and right across about ±37° at the video's rate (about 1.4 s for a full back-and-forth). 256 px and every other
   frame on Quest, 512 px every frame on desktop.
+
+## 13 Dec (from the PictureWall-project chat)
+- Mach strip tape redrawn at double resolution with anisotropic filtering (was blurry at an angle).
+- Runway/approach lights at 50% brightness, PAPI 75%.
+- Performance tuned to owner's figures: DRAG 7.47e-5, thrust dry 7.0 + reheat 7.6, lapse rho^0.7 (x stratosphere factor),
+  DRAG_M [[0,1],[.85,1],[1.05,1.6],[1.3,1.0],[1.6,.8],[2.0,.66],[2.2,.6],[2.35,1.0],[2.6,3]] →
+  ~M1.04 at sea level, ~50,000 ft/min initial climb, 36,000 ft in ~1.75–2.5 min, ~M2.2 at 40,000 ft.
+- Quest 3 version has an "Enter VR (modelled cockpit)" button next to mixed reality.
+- QRA shed position confirmed correct by owner.
