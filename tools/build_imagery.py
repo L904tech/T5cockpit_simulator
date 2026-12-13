@@ -29,6 +29,9 @@ CACHE = os.environ.get("TILE_CACHE", ".tile-cache")
 # the Binbrook -> Grimsby -> Humber -> Whitby corridor; airfield is RAF Binbrook.
 OVERVIEW = dict(z=10, n=54.8, s=53.0, w=-1.6, e=0.9)
 DETAIL = dict(z=13, n=54.58, s=53.32, w=-1.05, e=0.30, chunk=8)
+# Maximum detail: the same corridor again at zoom 14 (~5.6 m per pixel here; Sentinel-2 is 10 m native,
+# so finer zooms only enlarge pixels). The app streams these only near the aircraft. FINE_Z=0 skips them.
+FINE = dict(DETAIL, z=int(os.environ.get("FINE_Z", "14")))
 BINBROOK = (53.4467, -0.2092)
 AIRFIELD_Z, AIRFIELD_TILES = 14, 8
 
@@ -88,6 +91,15 @@ def tile_range(a):
     return x0, y0, x1 - x0 + 1, y1 - y0 + 1
 
 
+def chunks(a):
+    out, c = [], a["chunk"]
+    x0, y0, nx, ny = tile_range(a)
+    for cy in range(y0, y0 + ny, c):
+        for cx in range(x0, x0 + nx, c):
+            out.append(stitch(a["z"], cx, cy, c, c, f"d{a['z']}_{cx}_{cy}.jpg"))
+    return out
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     print("Overview…", flush=True)
@@ -95,11 +107,11 @@ def main():
     overview = stitch(OVERVIEW["z"], x0, y0, nx, ny, "overview.jpg", quality=82)
 
     print("Detail chunks…", flush=True)
-    detail, c = [], DETAIL["chunk"]
-    x0, y0, nx, ny = tile_range(DETAIL)
-    for cy in range(y0, y0 + ny, c):
-        for cx in range(x0, x0 + nx, c):
-            detail.append(stitch(DETAIL["z"], cx, cy, c, c, f"d{DETAIL['z']}_{cx}_{cy}.jpg"))
+    detail = chunks(DETAIL)
+    fine = []
+    if FINE["z"]:
+        print("Fine (maximum detail) chunks…", flush=True)
+        fine = chunks(FINE)
 
     print("Airfield…", flush=True)
     z, n = AIRFIELD_Z, AIRFIELD_TILES
@@ -111,12 +123,13 @@ def main():
         "credit": f"Contains modified Copernicus Sentinel data {YEAR}",
         "overview": overview,
         "detail": detail,
+        "fine": fine,
         "airfield": airfield,
     }
     with open(os.path.join(OUT, "manifest.json"), "w") as f:
         json.dump(manifest, f, indent=1)
     total = sum(os.path.getsize(os.path.join(OUT, p)) for p in os.listdir(OUT))
-    print(f"Done: {len(detail)} detail chunks, {total / 1048576:.1f} MB", flush=True)
+    print(f"Done: {len(detail)} detail + {len(fine)} fine chunks, {total / 1048576:.1f} MB", flush=True)
 
 
 if __name__ == "__main__":

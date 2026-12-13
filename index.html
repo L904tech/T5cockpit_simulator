@@ -82,7 +82,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
-  <p class="attr">Version 13 Dec 18:05 (Lightning performance tuned)</p>
+  <p class="attr">Version 13 Dec 22:50 (maximum satellite detail test)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1658,6 +1658,10 @@ function updateClouds(x, z) {
 }
 
 /* ================= real imagery (when hosted with the imagery pack) ================= */
+const QS = new URLSearchParams(location.search);
+// Maximum satellite detail (zoom 14, ~5.6 m/pixel) streamed within FINE_NEAR of the aircraft, over the zoom 13 layer.
+// ?detail=13 turns it off (back to the previous setup); ?perf=0 hides the fps line under the readout.
+const FINE_ON = QS.get('detail') !== '13', FINE_NEAR = 12000, PERF = QS.get('perf') !== '0';
 const imagery = { chunks: [], ok: false };
 async function loadTexture(url) {
   const res = await fetch(url); if (!res.ok) throw new Error(res.status);
@@ -1671,11 +1675,14 @@ async function initImagery() {
     const ov = groundMesh(new THREE.MeshBasicMaterial({ map: await loadTexture('imagery/' + man.overview.file) }), 3);
     placeQuad(ov, man.overview.n, man.overview.s, man.overview.w, man.overview.e);
   } catch (e) { return false; }
-  for (const c of man.detail.concat(man.airfield ? [man.airfield] : [])) {
-    const m = groundMesh(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }), c === man.airfield ? 7 : 4);
+  const fine = FINE_ON && man.fine ? man.fine : [];
+  // the zoom 14 layer covers Binbrook too, so the separate airfield picture is only used without it
+  for (const c of man.detail.concat(fine, man.airfield && !fine.length ? [man.airfield] : [])) {
+    const isAf = c === man.airfield, isFine = fine.includes(c);
+    const m = groundMesh(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }), isAf ? 7 : isFine ? 5 : 4);
     placeQuad(m, c.n, c.s, c.w, c.e); m.visible = false;
     const ctr = toLocal((c.n + c.s) / 2, (c.w + c.e) / 2);
-    imagery.chunks.push({ ...c, mesh: m, cx: ctr.x, cz: ctr.z, state: 'none', far: c === man.airfield ? 9000 : 30000 });
+    imagery.chunks.push({ ...c, mesh: m, cx: ctr.x, cz: ctr.z, state: 'none', fine: isFine, far: isAf ? 9000 : isFine ? FINE_NEAR : 30000 });
   }
   imagery.ok = true; imagery.files = ['imagery/manifest.json', 'imagery/' + man.overview.file, ...imagery.chunks.map(c => 'imagery/' + c.file)];
   $('attr').innerHTML = '';
@@ -1686,17 +1693,32 @@ async function initImagery() {
 let loading = 0;
 function updateImagery(x, z) {
   if (!imagery.ok) return;
+  let next = null, best = Infinity;
   for (const c of imagery.chunks) {
     const d = Math.hypot(c.cx - x, c.cz - z);
-    if (d < c.far && c.state === 'none' && loading < 2) {
-      c.state = 'loading'; loading++;
-      loadTexture('imagery/' + c.file).then(t => { c.mesh.material.map = t; c.mesh.material.transparent = true; c.mesh.material.needsUpdate = true; c.mesh.visible = true; c.state = 'ready'; c.fade = 0; })
-        .catch(() => { c.state = 'failed'; }).finally(() => { loading--; });
+    if (d < c.far && c.state === 'none') { // nearest first (relative to its range), so the ground under the jet fills in first
+      if (d / c.far < best) { best = d / c.far; next = c; }
     } else if (d > c.far * 1.6 && c.state === 'ready') {
       c.mesh.material.map.dispose(); c.mesh.material.map = null; c.mesh.visible = false; c.state = 'none';
     }
     if (c.state === 'ready' && c.fade < 1) { c.fade = Math.min(1, c.fade + .03); c.mesh.material.opacity = c.fade; if (c.fade >= 1) { c.mesh.material.transparent = false; c.mesh.material.needsUpdate = true; } }
   }
+  if (next && loading < 2) {
+    const c = next; c.state = 'loading'; loading++;
+    loadTexture('imagery/' + c.file).then(t => { c.mesh.material.map = t; c.mesh.material.transparent = true; c.mesh.material.needsUpdate = true; c.mesh.visible = true; c.state = 'ready'; c.fade = 0; })
+      .catch(() => { c.state = 'failed'; }).finally(() => { loading--; });
+  }
+}
+// frame rate and loaded imagery, shown under the readout while testing
+const perf = { frames: 0, t0: performance.now(), fps: 0, slow: 0, worst: 0 };
+function countFrame(now, dtMs) {
+  perf.frames++; if (dtMs > 20) perf.slow++; perf.worst = Math.max(perf.worst, dtMs);
+  if (now - perf.t0 >= 1000) { perf.fps = Math.round(perf.frames * 1000 / (now - perf.t0)); perf.lastSlow = perf.slow; perf.lastWorst = Math.round(perf.worst); perf.frames = perf.slow = perf.worst = 0; perf.t0 = now; }
+}
+function perfText() {
+  let z13 = 0, z14 = 0, mb = 0;
+  for (const c of imagery.chunks) if (c.state === 'ready') { c.fine ? z14++ : z13++; mb += 22; } // 2048 px + mipmaps ≈ 22 MB each
+  return `${perf.fps}fps  slow ${perf.lastSlow || 0}  worst ${perf.lastWorst || 0}ms  z13:${z13} z14:${z14} ~${mb}MB${loading ? ' …' : ''}`;
 }
 
 /* ================= readout + message panels (fixed in the cockpit) ================= */
@@ -1706,7 +1728,7 @@ function panel(w, h, pw, ph) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false }));
   m.renderOrder = 60; cockpit.add(m); return { c, g: c.getContext('2d'), t, m };
 }
-const hud = panel(768, 96, .42, .0525);
+const hud = PERF ? panel(768, 132, .42, .0722) : panel(768, 96, .42, .0525);
 const msg = panel(1024, 300, .62, .182);
 let hudOn = store.get('t5-hud', true), msgText = '', msgUntil = 0;
 function placePanels() {
@@ -1732,6 +1754,7 @@ function drawHud() {
   if (ac.reheat) { g.fillStyle = '#ff8a1a'; g.fillText('RH', c.width - 60, 50); }
   if (ac.braking) { g.fillStyle = '#ff5a4a'; g.fillText('B', c.width - 124, 50); }
   if (xr.lost > 2) { g.fillStyle = '#ffd24a'; g.fillText('C', c.width - 92, 50); } // controller asleep (any small movement wakes it)
+  if (PERF) { g.font = '600 22px ui-monospace, Menlo, Consolas, monospace'; g.fillStyle = perf.fps && perf.fps < 68 ? '#ffb070' : '#9fd8ff'; g.fillText(perfText(), 18, 104); }
   hud.t.needsUpdate = true;
 }
 function showMsg(text, secs) {
@@ -2137,7 +2160,7 @@ function resize() {
 addEventListener('resize', resize); resize();
 let last = performance.now(), hudT = 0;
 renderer.setAnimationLoop((time, frame) => {
-  const now = performance.now(), dt = Math.min(.05, (now - last) / 1000); last = now;
+  const now = performance.now(), dtMs = now - last, dt = Math.min(.05, dtMs / 1000); last = now; countFrame(now, dtMs);
   let input = { p: 0, r: 0 };
   if (renderer.xr.isPresenting) input = readXR(dt, frame);
   else { camera.position.set(0, 0, 0); camera.rotation.set(-4 * D2R, 0, 0); input = readPreview(dt); }
@@ -2162,7 +2185,7 @@ renderer.setAnimationLoop((time, frame) => {
   renderer.render(scene, camera);
 });
 
-window.T5 = { ac, resetAircraft, toLocal, qra, groundQ, get audio() { return audio; } }; // handy for debugging from the console
+window.T5 = { ac, resetAircraft, toLocal, qra, groundQ, imagery, perf, get audio() { return audio; } }; // handy for debugging from the console
 /* ================= start ================= */
 checkXR();
 setTimeout(async () => {

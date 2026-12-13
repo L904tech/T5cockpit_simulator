@@ -109,3 +109,13 @@ If the headset shows an old version, add ?v=NNNN to the address.
   ~M1.04 at sea level, ~50,000 ft/min initial climb, 36,000 ft in ~1.75–2.5 min, ~M2.2 at 40,000 ft.
 - Quest 3 version has an "Enter VR (modelled cockpit)" button next to mixed reality.
 - QRA shed position confirmed correct by owner.
+
+## 13 Dec 22:50: maximum satellite detail test (Quest 3 version only)
+- build_imagery.py now also builds the whole Binbrook–Whitby corridor at zoom 14 ("fine" in manifest.json, ~104 chunks of
+  2048 px, roughly +120 MB on the site). Zoom 14 is ~5.6 m/pixel here; Sentinel-2 is 10 m native, so this is the maximum
+  worth having. FINE_Z=0 in the workflow environment skips it.
+- App streams zoom 14 chunks within 12 km (unloaded at 19 km) over the zoom 13 layer (still 30 km); the separate Binbrook
+  picture isn't used when the fine layer is present. Chunks load nearest-first, 2 at a time.
+- Readout has a second line while testing: fps, frames over 20 ms per second ("slow"), worst frame, chunks loaded and
+  approx. GPU MB (22 MB per chunk). ?perf=0 hides it; ?detail=13 returns to the previous imagery setup for comparison.
+- Quest 2 repo unchanged (its index.html ignores the "fine" list).
