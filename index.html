@@ -82,7 +82,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
-  <p class="attr">Version 13 Dec 16:30 (strip speed: white IAS tape, orange power flag, 0·4 style Mach labels; rubber boots removed)</p>
+  <p class="attr">Version 13 Dec 16:35 (strip speed: white IAS tape, orange power flag, 0·4 style Mach labels; rubber boots removed)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -743,7 +743,7 @@ function buildCockpitT5() {
   }
   // strip speed: moving Mach tape, the white speed tape and the orange power-off flag
   cpDyn.tape = machTape();
-  cpDyn.tape.offset.x = 2 / MACH_MAX - iasPos(500) * cpDyn.tape.repeat.x; // at rest, as in the photo: 2·0 under 500 kt
+  cpDyn.tape.offset.x = .6 / MACH_MAX - iasPos(300) * cpDyn.tape.repeat.x; // at rest, as in the owner's second photo: 0·6 under 300 kt
   cpAdd(new THREE.PlaneGeometry(STRIP.x1 - STRIP.x0, STRIP.low - STRIP.bot), cpMat(0xffffff, { map: cpDyn.tape }), (STRIP.x0 + STRIP.x1) / 2, (STRIP.low + STRIP.bot) / 2, DF + .0035, 0, 0, 0, null, { dyn: true, ro: -9 });
   { const geo = new THREE.PlaneGeometry(1, STRIP.mid - STRIP.low); geo.translate(.5, 0, 0); // grows rightwards from the left stop
     cpDyn.ias = cpAdd(geo, cpMat(0xf3f1ea), STRIP.x0, (STRIP.mid + STRIP.low) / 2, DF + .004, 0, 0, 0, null, { dyn: true, ro: -8 }); cpDyn.ias.scale.x = .0001; }

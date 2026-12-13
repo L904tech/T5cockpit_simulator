@@ -91,3 +91,4 @@ If the headset shows an old version, add ?v=NNNN to the address.
   strip (about 340 kt) is not on the other, so it is left out. The Mach tape's rest position differs between the two
   photos (2·0 under ~500 kt on one, 0·6 under ~300 kt on the other); here it parks with 2·0 under 500 kt at load and
   otherwise stays where it was when power went.
+- 13 Dec 16:35: at load the Mach tape now parks like the owner's second strip, 0·6 under 300 kt (was 2·0 under 500 kt).
