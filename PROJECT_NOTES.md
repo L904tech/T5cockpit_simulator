@@ -126,3 +126,5 @@ If the headset shows an old version, add ?v=NNNN to the address.
   30 m at the towers rising to 33 m mid-span, anchorage blocks, parabolic main cables, hangers every 18 m (one LineSegments).
 - Spurn lighthouse (1895) at 53.578996 N, 0.118325 E: 39 m tapered round tower, black with one white band ~10 m deep in
   the middle, white gallery, lantern and dome. Disused since 1985, so unlit.
+- 13 Dec 23:40: lighthouse moved to 53.5755 N, 0.1110 E (about 560 m south-west along the spit), the middle of the bulb at
+  the end of Spurn in the imagery, at the owner's request. Estimated from a headset screenshot; nudge if still off.
