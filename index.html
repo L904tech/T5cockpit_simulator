@@ -82,7 +82,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
-  <p class="attr">Version 13 Dec 22:50 (maximum satellite detail test)</p>
+  <p class="attr">Version 13 Dec 23:30 (Humber Bridge and Spurn lighthouse)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1269,6 +1269,68 @@ function buildLandmarks() {
     add(P, new THREE.BoxGeometry(7, DECK + 3.2, 8), white, -3, (DECK + 3.2) / 2, 0);
     const shelter = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 7, 14, 1, false, 0, Math.PI), lam({ color: 0xe6e3dc, side: THREE.DoubleSide }));
     shelter.rotation.set(0, 0, Math.PI / 2); shelter.rotation.order = 'ZYX'; shelter.position.set(-3, DECK + 3.2, 0); shelter.renderOrder = 20; P.add(shelter);
+  }
+  // ---- Humber Bridge (1981): suspension bridge, main span 1410 m between 155.5 m concrete towers (two hollow legs,
+  // four portal beams), side spans 280 m (Hessle, north) and 530 m (Barton, south), deck 28.5 m wide and 30 m above
+  // high water. Main span centre 53.7064 N, 0.4502 W; runs a degree west of north. Local +x points north here.
+  {
+    const B = site(53.7064, -0.4502, 359);
+    const conc = lam({ color: 0xc4c1b8 }), deckM = lam({ color: 0xaeb2b4 }), cableM = lam({ color: 0x8d9296 });
+    const TW = 705, AN = 985, AS = -1235, TOP = 155, LEG = 16.5, CZ = 14.5;
+    const deckY = x => Math.abs(x) <= TW ? 30 + 3 * (1 - (x / TW) ** 2)
+      : x > 0 ? 30 - 18 * (x - TW) / (AN - TW) : 30 - 18 * (-TW - x) / (-TW - AS);
+    const cableY = x => {
+      if (Math.abs(x) <= TW) return 37 + (TOP - 37) * (x / TW) ** 2;
+      const [x0, x1] = x > 0 ? [TW, AN] : [-TW, AS], t = (x - x0) / (x1 - x0);
+      return TOP + (22 - TOP) * t - Math.abs(x1 - x0) / 30 * 4 * t * (1 - t);
+    };
+    // deck: a box-section ribbon following the profile, flat-shaded
+    { const pos = [], W = 14.25, D = 3, xs = [];
+      for (let x = AS; x < AN; x += 20) xs.push(x); xs.push(AN);
+      const ring = x => { const y = deckY(x); return [[x, y, -W], [x, y, W], [x, y - D, W], [x, y - D, -W]]; };
+      for (let i = 0; i < xs.length - 1; i++) { const a = ring(xs[i]), b = ring(xs[i + 1]);
+        for (let k = 0; k < 4; k++) { const k2 = (k + 1) % 4; pos.push(...a[k], ...b[k], ...b[k2], ...a[k], ...b[k2], ...a[k2]); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+      const m = new THREE.Mesh(g, lam({ color: 0xaeb2b4, side: THREE.DoubleSide })); m.renderOrder = 20; B.add(m); }
+    // towers: tapering legs, portal beams, piers (Barton's stands in the estuary)
+    const sq = s => s / Math.SQRT2;
+    for (const tx of [TW, -TW]) {
+      for (const s of [-1, 1]) { const leg = add(B, new THREE.CylinderGeometry(sq(4.6), sq(6.2), TOP, 4, 1), conc, tx, TOP / 2, s * LEG); leg.rotation.y = Math.PI / 4; }
+      for (const y of [24, 70, 112, TOP - 3]) add(B, new THREE.BoxGeometry(4.5, 5, LEG * 2), conc, tx, y, 0);
+      add(B, new THREE.BoxGeometry(14, 8, LEG * 2 + 14), conc, tx, 2, 0);
+    }
+    // anchorages
+    add(B, new THREE.BoxGeometry(70, 24, 44), conc, AN + 30, 10, 0);
+    add(B, new THREE.BoxGeometry(70, 24, 44), conc, AS - 30, 10, 0);
+    // main cables and hangers
+    const pts = [], hang = [];
+    for (let x = AS; x <= AN; x += 10) pts.push(x);
+    for (const s of [-1, 1]) {
+      const curve = new THREE.CatmullRomCurve3(pts.map(x => new THREE.Vector3(x, cableY(x), s * CZ)));
+      const c = new THREE.Mesh(new THREE.TubeGeometry(curve, 440, .55, 6), cableM); c.renderOrder = 20; B.add(c);
+      for (let x = AS + 18; x < AN - 10; x += 18) if (Math.abs(Math.abs(x) - TW) > 12 && cableY(x) > deckY(x) + 2) hang.push(x, cableY(x), s * CZ, x, deckY(x), s * CZ);
+    }
+    const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(hang, 3));
+    const hl = new THREE.LineSegments(hg, new THREE.LineBasicMaterial({ color: 0x9a9fa3 })); hl.renderOrder = 20; B.add(hl);
+  }
+
+  // ---- Spurn lighthouse (1895, Thomas Matthews): round tapered brick tower 39 m high, painted black with one white band
+  // about 10 m (33 ft) deep in the middle; white gallery and lantern. Disused since 1985, so no light.
+  {
+    const L = site(53.578996, 0.118325, 90);
+    const black = lam({ color: 0x1d1e20 }), white = lam({ color: 0xeeece6 });
+    const R0 = 4.6, R1 = 3.3, H = 31, rad = y => R0 + (R1 - R0) * y / H;
+    const seg = (y0, y1, m) => add(L, new THREE.CylinderGeometry(rad(y1), rad(y0), y1 - y0, 24), m, 0, (y0 + y1) / 2, 0);
+    add(L, new THREE.CylinderGeometry(5.6, 5.8, 1.2, 24), lam({ color: 0xa8a49a }), 0, .6, 0); // concrete base
+    seg(1.2, 10.5, black); seg(10.5, 20.5, white); seg(20.5, H, black);
+    add(L, new THREE.CylinderGeometry(4.4, 3.4, 1, 24), white, 0, H + .5, 0);            // gallery
+    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; add(L, new THREE.BoxGeometry(.1, 1.1, .1), white, Math.cos(a) * 4.2, H + 1.55, Math.sin(a) * 4.2); }
+    add(L, new THREE.CylinderGeometry(2.4, 2.4, 1, 16), white, 0, H + 1.5, 0);            // lantern base
+    add(L, new THREE.CylinderGeometry(2.3, 2.3, 3.2, 16), lam({ color: 0x31393d, emissive: 0x0a0c0d }), 0, H + 3.6, 0); // glazing
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; add(L, new THREE.BoxGeometry(.18, 3.2, .18), white, Math.cos(a) * 2.35, H + 3.6, Math.sin(a) * 2.35); }
+    add(L, new THREE.SphereGeometry(2.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), white, 0, H + 5.2, 0); // dome
+    add(L, new THREE.ConeGeometry(.35, 1.4, 8), white, 0, H + 8.2, 0);                    // vent ball and finial
+    add(L, new THREE.SphereGeometry(.5, 10, 6), white, 0, H + 7.6, 0);
   }
 }
 try { buildLandmarks(); } catch (e) { console.error(e); }
