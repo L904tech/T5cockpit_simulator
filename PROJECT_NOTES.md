@@ -128,3 +128,8 @@ If the headset shows an old version, add ?v=NNNN to the address.
   the middle, white gallery, lantern and dome. Disused since 1985, so unlit.
 - 13 Dec 23:40: lighthouse moved to 53.5755 N, 0.1110 E (about 560 m south-west along the spit), the middle of the bulb at
   the end of Spurn in the imagery, at the owner's request. Estimated from a headset screenshot; nudge if still off.
+
+## 16 Dec
+- Airbrakes: in flight the wheel-brake control (side trigger / Space) runs the airbrakes out (about 1.5 s, proportional to
+  the squeeze) and back in when released (about 1.2 s); they stow on the ground. Extra drag = 0.7 x the clean drag
+  coefficient (about 0.5 g at 600 kt low level). Readout shows AB in yellow while they are out.

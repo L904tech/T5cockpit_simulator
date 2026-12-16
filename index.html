@@ -81,8 +81,8 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="rh" aria-pressed="false">Reheat</button>
     <button class="btn" id="reset">Scramble</button>
   </div>
-  <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes, R for reheat, H for the readout.</p>
-  <p class="attr">Version 13 Dec 23:40 (Spurn lighthouse moved to the end of the point)</p>
+  <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
+  <p class="attr">Version 16 Dec 16:45 (airbrakes)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1812,9 +1812,11 @@ function drawHud() {
   g.font = '700 34px ui-monospace, Menlo, Consolas, monospace'; g.textBaseline = 'middle'; g.fillStyle = '#b8ffb0';
   const kt = Math.round(ac.v * 1.94384), ft = Math.round(Math.max(0, ac.pos.y - EYE) * 3.28084 / 10) * 10;
   const hdg = String(Math.round(((ac.hdg / D2R) % 360 + 360) % 360)).padStart(3, '0');
-  g.fillText(`${String(kt).padStart(4)}KT M${(ac.mach || 0).toFixed(2)} ${String(ft).padStart(5)}FT ${hdg}° ${String(Math.round(engineRpm())).padStart(3)}%`, 18, 50);
+  const line = `${String(kt).padStart(4)}KT M${(ac.mach || 0).toFixed(2)} ${String(ft).padStart(5)}FT ${hdg}° ${String(Math.round(engineRpm())).padStart(3)}%`;
+  g.fillText(line, 18, 50); const lineEnd = 18 + g.measureText(line).width;
   if (ac.reheat) { g.fillStyle = '#ff8a1a'; g.fillText('RH', c.width - 60, 50); }
   if (ac.braking) { g.fillStyle = '#ff5a4a'; g.fillText('B', c.width - 124, 50); }
+  else if (ac.ab > .1) { g.font = '700 26px ui-monospace, Menlo, Consolas, monospace'; g.fillStyle = '#ffd23a'; g.fillText('AB', lineEnd + 14, 51); g.font = '700 34px ui-monospace, Menlo, Consolas, monospace'; } // airbrakes out (same slot as B, which is ground only)
   if (xr.lost > 2) { g.fillStyle = '#ffd24a'; g.fillText('C', c.width - 92, 50); } // controller asleep (any small movement wakes it)
   if (PERF) { g.font = '600 22px ui-monospace, Menlo, Consolas, monospace'; g.fillStyle = perf.fps && perf.fps < 68 ? '#ffb070' : '#9fd8ff'; g.fillText(perfText(), 18, 104); }
   hud.t.needsUpdate = true;
@@ -1837,6 +1839,7 @@ const AX_F = new THREE.Vector3(0, 0, -1), AX_R = new THREE.Vector3(1, 0, 0), AX_
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _ax = new THREE.Vector3(), _qa = new THREE.Quaternion(), _eu = new THREE.Euler(0, 0, 0, 'YXZ');
 function groundQ() { _eu.set(ac.pitch, -ac.hdg, 0, 'YXZ'); ac.q.setFromEuler(_eu); }
 function resetAircraft(quick) {
+  ac.ab = 0; // airbrakes in
   ac.pos.copy(qra.position).addScaledVector(QRA_DIR, -10); ac.pos.y = EYE; // parked inside the QRA shed
   ac.hdg = QRA_HDG; ac.pitch = 0; ac.bank = 0; groundQ(); ac.v = 0; ac.thr = 0; ac.spool = 0; ac.reheat = false; ac.onGround = true; ac.crashed = 0; ac.mach = 0; ac.boomArmed = true;
   $('thr').value = 0; syncRh();
@@ -1860,6 +1863,10 @@ function dragRise(M) { for (let i = 1; i < DRAG_M.length; i++) if (M < DRAG_M[i]
 function atmos(h) { const rho = Math.exp(-h / 8500); return { rho, a: Math.max(295, 340 - .0041 * h), lapse: Math.pow(rho, .7) * Math.pow(Math.min(1, rho / R11), .7) }; }
 function stepFlight(dt, pIn, rIn, brake) {
   ac.braking = ac.onGround && brake > .05;
+  // In flight the same control (side trigger / Space) works the airbrakes: they run out over about 1.5 s while it is
+  // held, by as much as it is squeezed, and run back in when it is let go. They stow on the ground.
+  const abWant = ac.onGround ? 0 : clamp(brake, 0, 1);
+  ac.ab = (ac.ab || 0) + clamp(abWant - (ac.ab || 0), -dt / 1.2, dt / 1.5);
   if (ac.crashed > 0) { ac.crashed -= dt; if (ac.crashed <= 0) resetAircraft(true); return; }
   if (!ac.running) { ac.thr = 0; ac.reheat = false; syncRh(); }
   ac.spool += (ac.thr - ac.spool) * Math.min(1, dt / 1.4);
@@ -1867,7 +1874,7 @@ function stepFlight(dt, pIn, rIn, brake) {
   const atm = atmos(Math.max(0, ac.pos.y - EYE));
   const thrust = (ac.spool * 7.0 + (ac.reheat ? 7.6 * Math.max(.4, ac.spool) : 0)) * atm.lapse;
   const eff = clamp((ac.v - 40) / 50, 0, 1);
-  let acc = thrust - DRAG * dragRise(ac.v / atm.a) * atm.rho * ac.v * ac.v - G * Math.sin(ac.pitch);
+  let acc = thrust - DRAG * (dragRise(ac.v / atm.a) + .7 * ac.ab) * atm.rho * ac.v * ac.v - G * Math.sin(ac.pitch); // airbrakes add drag
   if (ac.onGround) {
     acc -= ac.v > 0 ? .35 : 0;                              // rolling resistance
     if (brake > .05 && ac.v > 0) acc -= 7 * brake;          // wheel brakes (side trigger / Space)
