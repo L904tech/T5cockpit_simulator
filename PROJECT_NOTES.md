@@ -133,3 +133,6 @@ If the headset shows an old version, add ?v=NNNN to the address.
 - Airbrakes: in flight the wheel-brake control (side trigger / Space) runs the airbrakes out (about 1.5 s, proportional to
   the squeeze) and back in when released (about 1.2 s); they stow on the ground. Extra drag = 0.7 x the clean drag
   coefficient (about 0.5 g at 600 kt low level). Readout shows AB in yellow while they are out.
+- Engine sound is spatial: roar, reheat, whine, recorded loops, start-up and reheat light-up go through an HRTF
+  PannerNode fixed 6 m behind the cockpit centre (cockpit frame); the AudioListener follows the head pose in that frame
+  each frame (updateListener). Wind stays non-spatial; sonic boom and fanfare go straight out.

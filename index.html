@@ -82,7 +82,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 16 Dec 16:45 (airbrakes)</p>
+  <p class="attr">Version 16 Dec 17:05 (engine sound behind you)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1939,11 +1939,16 @@ function initAudio() {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const noise = () => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.start(); return s; };
     const master = ctx.createGain(); master.gain.value = .8; master.connect(ctx.destination);
-    const mk = (type, f) => { const flt = ctx.createBiquadFilter(); flt.type = type; flt.frequency.value = f; const gn = ctx.createGain(); gn.gain.value = 0; noise().connect(flt); flt.connect(gn); gn.connect(master); return { flt, gn }; };
-    const roar = mk('bandpass', 300); roar.flt.Q.value = .7;
-    const rh = mk('lowpass', 140), wind = mk('highpass', 900);
-    const osc = ctx.createOscillator(); osc.type = 'sine'; const og = ctx.createGain(); og.gain.value = 0; osc.connect(og); og.connect(master); osc.start();
-    audio = { ctx, master, roar, rh, wind, osc, og, rec: null };
+    // Engine sounds go through a 3D (HRTF) panner placed behind the cockpit, so they come from the engines and
+    // move as you turn your head. Wind stays all round you; the boom and fanfare are not placed.
+    const pan = ctx.createPanner(); pan.panningModel = 'HRTF'; pan.distanceModel = 'inverse'; pan.refDistance = 1; pan.rolloffFactor = 0;
+    const eng = ctx.createGain(); eng.gain.value = 1.25; eng.connect(pan); pan.connect(master); // HRTF from behind is a little quieter
+    const mk = (type, f, dest) => { const flt = ctx.createBiquadFilter(); flt.type = type; flt.frequency.value = f; const gn = ctx.createGain(); gn.gain.value = 0; noise().connect(flt); flt.connect(gn); gn.connect(dest); return { flt, gn }; };
+    const roar = mk('bandpass', 300, eng); roar.flt.Q.value = .7;
+    const rh = mk('lowpass', 140, eng), wind = mk('highpass', 900, master);
+    const osc = ctx.createOscillator(); osc.type = 'sine'; const og = ctx.createGain(); og.gain.value = 0; osc.connect(og); og.connect(eng); osc.start();
+    audio = { ctx, master, eng, pan, roar, rh, wind, osc, og, rec: null };
+    placeEngineSound();
     loadRecordings();
   } catch (e) { audio = null; }
 }
@@ -1960,10 +1965,10 @@ async function loadRecordings() {
   const rec = { buf, loops: {} };
   for (const k of ['idle', 'mid', 'full', 'reheat']) {
     const src = ctx.createBufferSource(); src.buffer = buf[k]; src.loop = true;
-    const g = ctx.createGain(); g.gain.value = 0; src.connect(g); g.connect(audio.master);
+    const g = ctx.createGain(); g.gain.value = 0; src.connect(g); g.connect(audio.eng);
     src.start(0, Math.random() * buf[k].duration); rec.loops[k] = { src, g };
   }
-  rec.startG = ctx.createGain(); rec.startG.connect(audio.master);
+  rec.startG = ctx.createGain(); rec.startG.connect(audio.eng);
   audio.rec = rec;
   audioStartup();
 }
@@ -2019,11 +2024,31 @@ function sonicBoom() {
 function reheatLight() {
   const rec = audio && audio.rec; if (!rec || !ac.running) return;
   const src = audio.ctx.createBufferSource(); src.buffer = rec.buf.light; const g = audio.ctx.createGain(); g.gain.value = .9;
-  src.connect(g); g.connect(audio.master); src.start();
+  src.connect(g); g.connect(audio.eng); src.start();
 }
 function rec0(t) { const r = audio.rec; r.startG.gain.setTargetAtTime(0, t, .1); for (const k in r.loops) r.loops[k].g.gain.setTargetAtTime(0, t, .1); }
+// The panner sits still in the cockpit frame (behind the seats, between the engines); each frame the listener is put
+// where the head is in that same frame, so turning or leaning moves the sound the right way.
+const _hm = new THREE.Matrix4(), _hp = new THREE.Vector3(), _hq = new THREE.Quaternion(), _hs = new THREE.Vector3(), _hf = new THREE.Vector3(), _hu = new THREE.Vector3();
+function setAP(param, v, t) { if (param) param.setTargetAtTime(v, t, .02); }
+function placeEngineSound() {
+  const p = audio.pan, t = audio.ctx.currentTime, x = (cal.left + cal.right) / 2, y = -.5, z = 6;
+  if (p.positionX) { setAP(p.positionX, x, t); setAP(p.positionY, y, t); setAP(p.positionZ, z, t); } else p.setPosition(x, y, z);
+}
+function updateListener() {
+  const L = audio.ctx.listener, t = audio.ctx.currentTime;
+  const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+  cockpit.updateMatrixWorld(); _hm.copy(cockpit.matrixWorld).invert().multiply(cam.matrixWorld); _hm.decompose(_hp, _hq, _hs);
+  _hf.set(0, 0, -1).applyQuaternion(_hq); _hu.set(0, 1, 0).applyQuaternion(_hq);
+  if (L.positionX) {
+    setAP(L.positionX, _hp.x, t); setAP(L.positionY, _hp.y, t); setAP(L.positionZ, _hp.z, t);
+    setAP(L.forwardX, _hf.x, t); setAP(L.forwardY, _hf.y, t); setAP(L.forwardZ, _hf.z, t);
+    setAP(L.upX, _hu.x, t); setAP(L.upY, _hu.y, t); setAP(L.upZ, _hu.z, t);
+  } else { L.setPosition(_hp.x, _hp.y, _hp.z); L.setOrientation(_hf.x, _hf.y, _hf.z, _hu.x, _hu.y, _hu.z); }
+}
 function updateAudio() {
   if (!audio) return;
+  updateListener();
   const t = audio.ctx.currentTime, s = ac.crashed > 0 ? 0 : ac.spool, tc = .15;
   if (ac.standby) { // silent until the scramble starts
     for (const n of [audio.roar.gn, audio.rh.gn, audio.og, audio.wind.gn]) n.gain.setTargetAtTime(0, t, .1);
