@@ -155,3 +155,14 @@ If the headset shows an old version, add ?v=NNNN to the address.
   scan passes (20 nm scale, 10 nm inside 9 nm). Within 6 km: tally-ho. Hold within 300 m beside it (not behind), within
   35 kt, for 5 s: identified, time from scramble, fanfare. 25 s later the Bear turns for home (040). Close behind it: wake
   bumps. Hitting it: crash. Reset (B / crash) puts it back on the racetrack.
+
+## 17 Dec (pm): hangar view, tail, wing notch, Red Top noses, Bear speck, even sea
+- Airframe now shows in the shed too: it was hidden whenever xr.cal was set, which includes waiting for A in the shed;
+  now hidden only during full calibration steps 1-4.
+- Rear fuselage closes into a spine behind the seats (no flat deck), runs to 16.2 m with a closed end and two stacked jet
+  pipes. Flat-topped T5 fin, low all-moving tailplane, wings with the square-cut aileron tip and the notch in the trailing
+  edge between flap and aileron.
+- Red Top noses red.
+- Bear long-range speck: soft round point, 2 px, fades out by 45 km (was a hard 3 px square).
+- seaEven(): imagery materials repaint dark bluish pixels one even sea colour (linear .021,.058,.092), so the sea no
+  longer shows as blocks of different shades.
