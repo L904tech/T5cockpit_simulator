@@ -87,7 +87,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 17 Dec 19:50 (slim info bar, sea edge)</p>
+  <p class="attr">Version 17 Dec 21:15 (AI.23 scope, lock-on, offshore sea)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -591,31 +591,14 @@ function machTape() {
 const RADAR = { N: CPQ ? 256 : 512 };
 function radarInit() {
   const N = RADAR.N, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; };
-  const bg = mk(), g = bg.getContext('2d'), P = v => v * N, ink = '#cfe0ff';
-  g.fillStyle = '#070b1e'; g.fillRect(0, 0, N, N);
-  g.strokeStyle = g.fillStyle = ink; g.lineWidth = Math.max(1, N / 300); g.textBaseline = 'middle';
-  const line = (x0, y0, x1, y1, w) => { g.lineWidth = Math.max(1, N / (w || 300)); g.beginPath(); g.moveTo(P(x0), P(y0)); g.lineTo(P(x1), P(y1)); g.stroke(); };
-  g.font = `600 ${N / 22}px "Arial Narrow", Arial, sans-serif`;
-  g.textAlign = 'center'; [['40', .1], ['20', .28], ['0', .46], ['20', .64], ['40', .82]].forEach(([t, x]) => g.fillText(t, P(x), P(.955)));
-  g.textAlign = 'left'; [['10', .08], ['8-', .23], ['6-', .38], ['4-', .54], ['2-', .7], ['0-', .86]].forEach(([t, y]) => g.fillText(t, P(.025), P(y)));
-  [['-40', .11], ['-30', .26], ['-20', .42], ['-10', .58], ['-0', .76], ['-10', .95]].forEach(([t, y]) => g.fillText(t, P(.915), P(y)));
-  line(.9, .09, .9, .95); line(.85, .705, .9, .705, 120);                                  // elevation scale and its marker
-  line(.12, .43, .84, .43); line(.21, .48, .42, .48); line(.44, .48, .54, .48); line(.56, .48, .78, .48); line(.49, .43, .49, .48); // horizon bars
-  g.lineWidth = Math.max(1, N / 300);
-  g.beginPath(); g.moveTo(P(.115), P(.445)); g.lineTo(P(.14), P(.46)); g.lineTo(P(.115), P(.475)); g.closePath(); g.stroke();
-  g.beginPath(); g.moveTo(P(.845), P(.475)); g.lineTo(P(.82), P(.49)); g.lineTo(P(.845), P(.505)); g.closePath(); g.stroke();
-  line(.46, .38, .56, .38); line(.48, .30, .54, .30); line(.46, .25, .56, .25); line(.47, .1, .53, .1, 80); line(.44, .115, .56, .115);
-  g.beginPath(); g.arc(P(.64), P(.34), P(.045), 0, 7); g.stroke();
+  const bg = mk(); radarBezel(bg.getContext('2d'), N); // bezel scales and the amber-filtered tube (in the intercept block)
   const c = mk(); RADAR.bg = bg; RADAR.g = c.getContext('2d'); RADAR.tex = new THREE.CanvasTexture(c); RADAR.tex.colorSpace = THREE.SRGBColorSpace; RADAR.t = 0;
   radarDraw(0); return RADAR.tex;
 }
 function radarDraw(dt) {
   const N = RADAR.N, g = RADAR.g; RADAR.t += dt;
-  const ph = (RADAR.t / 1.43) % 1, x = .2 + .58 * (ph < .5 ? ph * 2 : 2 - ph * 2); // triangle wave across the azimuth scale
-  g.drawImage(RADAR.bg, 0, 0); g.fillStyle = '#d8e6ff';
-  const col = N / 64, d = Math.max(1, N / 220);
-  for (let i = 0; i < 360; i++) { const cx = Math.round((x + (Math.random() - .5) * .12) * N / col) * col; g.fillRect(cx, (.1 + Math.random() * .83) * N, d, d * 1.6); }
-  radarBlip(g, N, x, dt);
+  g.drawImage(RADAR.bg, 0, 0);
+  radarScene(g, N, dt); // scan, range scale, acquisition circle and lock-on display (in the intercept block)
   RADAR.tex.needsUpdate = true;
 }
 function lightBarTex() { // the tank lights on the coaming: WG PRT ... WG STB
@@ -1741,14 +1724,14 @@ async function initImagery() {
   let man;
   try { const r = await fetch('imagery/manifest.json', { cache: 'no-cache' }); if (!r.ok) throw 0; man = await r.json(); } catch (e) { return false; }
   try {
-    const ov = groundMesh(seaEven(new THREE.MeshBasicMaterial({ map: await loadTexture('imagery/' + man.overview.file) })), 3);
+    const ov = groundMesh(seaEven(new THREE.MeshBasicMaterial({ map: await loadTexture('imagery/' + man.overview.file) }), man.overview), 3);
     placeQuad(ov, man.overview.n, man.overview.s, man.overview.w, man.overview.e);
   } catch (e) { return false; }
   const fine = FINE_ON && man.fine ? man.fine : [];
   // the zoom 14 layer covers Binbrook too, so the separate airfield picture is only used without it
   for (const c of man.detail.concat(fine, man.airfield && !fine.length ? [man.airfield] : [])) {
     const isAf = c === man.airfield, isFine = fine.includes(c);
-    const m = groundMesh(seaEven(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 })), isAf ? 7 : isFine ? 5 : 4);
+    const m = groundMesh(seaEven(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }), c), isAf ? 7 : isFine ? 5 : 4);
     placeQuad(m, c.n, c.s, c.w, c.e); m.visible = false;
     const ctr = toLocal((c.n + c.s) / 2, (c.w + c.e) / 2);
     imagery.chunks.push({ ...c, mesh: m, cx: ctr.x, cz: ctr.z, state: 'none', fine: isFine, far: isAf ? 9000 : isFine ? FINE_NEAR : 30000 });
@@ -1995,14 +1978,34 @@ function buildWindscreen() {
   cpAdd(g, WSMAT, 0, 0, 0, 0, 0, 0, null, { dyn: true, ro: 45 });
 }
 
-// Sea: the satellite tiles show the sea in patches of different shades; any dark, bluish pixel is painted one even sea colour
-function seaEven(m) {
+// Sea: the satellite tiles show the sea in patches of different shades, speckled near the coast. Two things paint it one
+// even colour: any dark, bluish pixel, and everything more than a few km out from the coastline (a blurred land mask drawn
+// from the same coast outline as the drawn map), fading in over 2-5 km offshore so there is no line where it starts.
+var SEAMASK = null;
+function seaMask() {
+  if (SEAMASK) return SEAMASK;
+  const S = 1024, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  const P = ([lat, lon]) => [(lon - EXT.w) / (EXT.e - EXT.w) * S, (EXT.n - lat) / (EXT.n - EXT.s) * S];
+  g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
+  try { g.filter = 'blur(14px)'; } catch (e) {}
+  g.fillStyle = '#fff'; g.beginPath();
+  [[52.9, -2], ...COAST_S, ...COAST_N, [54.9, -2]].forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+  g.closePath(); g.fill(); g.filter = 'none';
+  SEAMASK = new THREE.CanvasTexture(c); SEAMASK.minFilter = THREE.LinearFilter; SEAMASK.generateMipmaps = false;
+  return SEAMASK;
+}
+function seaEven(m, b) {
   m.onBeforeCompile = sh => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 sg = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(1.0 / 2.2)); float l = dot(sg, vec3(.3, .5, .2));' +
+    sh.uniforms.seaMask = { value: seaMask() };
+    sh.uniforms.seaBox = { value: new THREE.Vector4((b.w - EXT.w) / (EXT.e - EXT.w), (b.s - EXT.s) / (EXT.n - EXT.s), (b.e - b.w) / (EXT.e - EXT.w), (b.n - b.s) / (EXT.n - EXT.s)) };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSeaUv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSeaUv = uv;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D seaMask; uniform vec4 seaBox; varying vec2 vSeaUv;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 sg = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(1.0 / 2.2)); float l = dot(sg, vec3(.3, .5, .2));' +
       ' float w = (1.0 - smoothstep(.2, .3, l)) * smoothstep(-.01, .04, sg.b - sg.r) * smoothstep(-.07, -.02, sg.b - sg.g);' +
+      ' float land = texture2D(seaMask, seaBox.xy + vSeaUv * seaBox.zw).r; w = max(w, 1.0 - smoothstep(.04, .25, land));' +
       ' diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.021, .058, .092), w); }');
   };
-  m.customProgramCacheKey = () => 'sea-even'; return m;
+  m.customProgramCacheKey = () => 'sea-even2'; return m;
 }
 
 // ---- the Bear: a Tu-95 loitering in a racetrack 25 miles off Scarborough at 30,000 ft ----
@@ -2158,7 +2161,7 @@ function updateIntercept(dt, t) {
     gciSpeak(`Lightning one, Binbrook. Your target is a Bear, loitering off Scarborough. Vector ${sayDigits(st3)}, climb angels ${sayDigits(ang)}. Range ${Math.round(nm)} miles.`);
   }
   if (I.phase === 'vector') {
-    showGci(`GCI STEER ${st3}  BOGEY ${String(Math.round(nm)).padStart(3)}NM  ANGELS ${ang}`);
+    showGci(`GCI STEER ${st3}  BOGEY ${String(Math.round(nm)).padStart(3)}NM  ANGELS ${ang}${I.lock ? '  LOCK' : ''}`);
     const dS = Math.abs(((steer - I.lastSteer + 540) % 360) - 180);
     if (!I.said20 && nm < 20) { I.said20 = true; I.next = t + 25; gciSpeak(`Bogey ${Math.round(nm)} miles, steer ${sayDigits(st3)}. Look for contact on your radar.`); showMsg(`Bogey ${Math.round(nm)} miles, angels ${ang}\nLook for it on the radar`, 5); }
     else if (t > I.next || (dS >= 20 && t > I.next - 18)) {
@@ -2166,14 +2169,14 @@ function updateIntercept(dt, t) {
       const hi = altFt < B.ALT * 3.28084 - 4000 ? `, climb angels ${sayDigits(ang)}` : altFt > B.ALT * 3.28084 + 4000 ? `, descend angels ${sayDigits(ang)}` : '';
       gciSpeak(`Steer ${sayDigits(st3)}${hi}. Range ${Math.round(nm)}.`);
     }
-    if (_bv.length() < 6000) { I.phase = 'visual'; showMsg('Tally-ho! Bear in sight\nClose in and hold off its wingtip to identify', 7); gciSpeak('Judy. Close in and identify.'); }
+    if (_bv.length() < 6000) { I.phase = 'visual'; showMsg('Tally-ho! Bear in sight\nClose in and hold off its wingtip to identify', 7); gciSpeak('Tally ho. Close in and identify.'); }
   }
   if (I.phase === 'visual') {
     const d = _bv.length(), cr = I.prevD ? (I.prevD - d) / Math.max(dt, 1e-3) * 1.94384 : 0; I.prevD = d; I.clos = (I.clos || 0) * .95 + cr * .05; const closing = Math.round(I.clos / 10) * 10;
     const beside = Math.abs(_bl.x) > 18 && Math.abs(_bl.z) < 60 && Math.abs(_bl.y) < 40;
     const relKt = Math.abs(ac.v - B.V) * 1.94384, ok = d < 300 && relKt < 35 && beside;
     I.hold = ok ? I.hold + dt : Math.max(0, I.hold - dt * 2);
-    showGci(ok ? `IDENTIFYING  HOLD ${Math.max(0, 5 - I.hold).toFixed(0)}s` : `BEAR ${(d / 1852).toFixed(1)}NM  ${d < 2000 ? 'CLOSE ON ITS WINGTIP' : 'CLOSING ' + Math.round(closing) + 'KT'}`);
+    showGci(`STEER ${st3}  ` + (ok ? `IDENTIFYING  HOLD ${Math.max(0, 5 - I.hold).toFixed(0)}s` : `BEAR ${(d / 1852).toFixed(1)}NM  ${d < 2000 ? 'CLOSE ON ITS WINGTIP' : 'CLOSING ' + Math.round(closing) + 'KT'}`));
     if (I.hold >= 5) {
       I.phase = 'done'; I.doneT = t; const s = Math.max(0, t - (I.t0 || t)), mm = Math.floor(s / 60), ss = String(Math.floor(s % 60)).padStart(2, '0');
       showMsg(`Bear identified: intercept complete!\nTime from scramble ${mm}:${ss}. Return to Binbrook`, 10); playFanfare(); buzz(.6, 120);
@@ -2184,16 +2187,89 @@ function updateIntercept(dt, t) {
   }
   if (I.phase === 'done' && B.mode === 'loiter' && t - I.doneT > 25) { B.mode = 'leave'; showMsg('The Bear is turning for home', 5); }
 }
-// radar contact: the target paints on the pilot's scope as the scan passes it (20 mile scale, 10 miles once inside 9)
-function radarBlip(g, N, sweepX, dt) {
-  if (!BEAR || !BEAR_ON || !INTC || ac.onGround) return;
-  _bv.copy(BEAR.grp.position).sub(ac.pos); const rngNm = _bv.length() / 1852;
-  _bv.applyQuaternion(_bq.copy(ac.q).invert());
-  const az = Math.atan2(_bv.x, -_bv.z) / D2R, el = Math.atan2(_bv.y, Math.hypot(_bv.x, _bv.z)) / D2R, scale = rngNm < 9 ? 10 : 20;
-  if (Math.abs(az) > 37 || Math.abs(el) > 28 || rngNm > scale) { INTC.blip = 0; return; }
-  const bx = .46 + az / 40 * .36, by = .86 - rngNm / scale * .78;
-  if (Math.abs(sweepX - bx) < .03) INTC.blip = 1; else INTC.blip = Math.max(0, (INTC.blip || 0) - dt / 2.2);
-  if (INTC.blip > 0) { g.globalAlpha = INTC.blip; g.fillStyle = '#f4f8ff'; g.fillRect(bx * N - N / 44, by * N - N / 120, N / 22, N / 60); g.globalAlpha = 1; }
+// AI.23 radar picture, after the owner's scope program (rscope13.py) and photo of the real scope: an amber filter over
+// the tube, the scales on the black bezel round it (range 4-8 and 0-4 tens of miles on the left, 0-10 miles and elevation
+// -10..40 deg on the right, azimuth 40-0-40 along the bottom, W E I W lamps across the top). Search scan across the full
+// azimuth; once a target is within 80 nm the acquisition circle sits on it by itself and the scan narrows round it; at
+// 10 nm the radar locks on and the scope shows the track display: target line with its range kink and blob, the aiming
+// circle, the steering dot to fly into it, the range-to-go arc, and the breakaway cross inside minimum range.
+// (plain functions, not constants: the scope is first drawn while the cockpit is built, before this block has run)
+function rsc() { return { x0: .19, x1: .74, y0: .1, y1: .87, cx: .465, cy: .485, amber: '#ffb340', dim: '#170c03' }; }
+function scAz(az) { return .465 + az / 40 * .23; }
+function scEl(el) { return .1 + (40 - el) / 50 * .77; }
+function scR(f) { return .87 - f * .77; }
+function radarBezel(g, N) { // drawn once into the scope's background
+  const SC = rsc();
+  const P = v => v * N, Y = i => SC.y0 + i * (SC.y1 - SC.y0) / 4;
+  g.fillStyle = '#0b0b0b'; g.fillRect(0, 0, N, N);
+  g.fillStyle = SC.dim; g.fillRect(P(SC.x0), P(SC.y0), P(SC.x1 - SC.x0), P(SC.y1 - SC.y0));
+  g.fillStyle = g.strokeStyle = '#e8e8e2'; g.textBaseline = 'middle'; g.font = `600 ${N / 24}px "Arial Narrow", Arial, sans-serif`;
+  const tick = (x, y, w) => g.fillRect(P(x), P(y) - Math.max(1, N / 400), P(w), Math.max(2, N / 200));
+  g.textAlign = 'center';
+  ['8', '7', '6', '5', '4'].forEach((t, i) => { g.fillText(t, P(.035), P(Y(i))); tick(.055, Y(i), .02); if (i < 4) tick(.06, Y(i + .5), .015); });
+  ['4', '3', '2', '1', '0'].forEach((t, i) => { g.fillText(t, P(.12), P(Y(i))); tick(.14, Y(i), .02); if (i < 4) tick(.145, Y(i + .5), .015); });
+  [10, 8, 6, 4, 2, 0].forEach((t, i) => { const y = SC.y0 + i * (SC.y1 - SC.y0) / 5; g.fillText(String(t), P(.785), P(y)); tick(.755, y, .012); });
+  [40, 30, 20, 10, 0, -10].forEach((t, i) => { const y = SC.y0 + i * (SC.y1 - SC.y0) / 5; g.fillText((t < 0 ? '-10' : '-' + t), P(.915), P(y)); });
+  g.fillRect(P(.835), P(SC.y0), Math.max(1, N / 300), P(SC.y1 - SC.y0));
+  [['40', -40], ['20', -20], ['0', 0], ['20', 20], ['40', 40]].forEach(([t, a]) => g.fillText(t, P(scAz(a)), P(.935)));
+  for (let a = -50; a <= 50; a += 10) g.fillRect(P(scAz(a)), P(SC.y1 + .008), Math.max(1, N / 300), P(.014));
+  g.lineWidth = Math.max(1, N / 300); g.font = `700 ${N / 26}px "Arial Narrow", Arial, sans-serif`;
+  ['W', 'E', 'I', 'W'].forEach((t, i) => { const x = .27 + i * .13; g.strokeRect(P(x - .04), P(.022), P(.08), P(.05)); g.fillText(t, P(x), P(.048)); });
+}
+function radarScene(g, N, dt) {
+  const SC = rsc(), P = v => v * N, A = SC.amber, t = RADAR.t;
+  const line = (x0, y0, x1, y1, w) => { g.lineWidth = Math.max(1, N / (w || 300)); g.beginPath(); g.moveTo(P(x0), P(y0)); g.lineTo(P(x1), P(y1)); g.stroke(); };
+  g.save(); g.beginPath(); g.rect(P(SC.x0), P(SC.y0), P(SC.x1 - SC.x0), P(SC.y1 - SC.y0)); g.clip();
+  g.strokeStyle = g.fillStyle = A;
+  // graticule (from the owner's program): centre mark, range bars, edge triangles
+  const cx = SC.cx, cy = SC.cy, k = .0011;
+  line(cx - .04, cy, cx + .04, cy, 200); line(cx, cy - .03, cx, cy, 200);
+  line(cx - .011, cy - .153, cx + .011, cy - .153); for (const d of [94, 189, 283]) line(cx - .022, cy - d * k * 1.07, cx + .022, cy - d * k * 1.07);
+  for (const sx of [SC.x0 + .002, SC.x1 - .002]) { const s = sx < cx ? 1 : -1; g.beginPath(); g.moveTo(P(sx), P(cy - .012)); g.lineTo(P(sx + s * .012), P(cy)); g.lineTo(P(sx), P(cy + .012)); g.closePath(); g.stroke(); }
+  if (!INTC) { g.restore(); return; } // first draw, during the cockpit build
+  // attitude bar through the middle, turning with the bank
+  { _be.setFromQuaternion(ac.q, 'YXZ'); const r = -_be.z, c = Math.cos(r), s = Math.sin(r);
+    for (const d of [-1, 1]) line(cx + d * c * .055, cy + d * s * .055, cx + d * c * .22, cy + d * s * .22, 250); }
+  let tg = null;
+  if (BEAR && BEAR_ON && INTC && !ac.onGround && ac.crashed <= 0) {
+    _bv.copy(BEAR.grp.position).sub(ac.pos); const rng = _bv.length() / 1852;
+    _bv.applyQuaternion(_bq.copy(ac.q).invert());
+    const az = Math.atan2(_bv.x, -_bv.z) / D2R, el = Math.atan2(_bv.y, Math.hypot(_bv.x, _bv.z)) / D2R;
+    if (Math.abs(az) < 45 && el > -10 && el < 40 && rng < 80) tg = { rng, az, el };
+  }
+  const locked = !!(tg && tg.rng <= 10);
+  if (INTC) { if (locked && !INTC.lock && INTC.phase === 'vector') { showMsg('Radar lock-on, 10 miles\nFly the steering dot into the circle', 5); gciSpeak('Copy Judy. Continue.'); } INTC.lock = locked; }
+  // range: 40-80 nm on the outer left scale, 0-40 on the inner, 0-10 on the right once locked
+  const f = !tg ? 0 : locked ? tg.rng / 10 : tg.rng > 40 ? (tg.rng - 40) / 40 : tg.rng / 40;
+  const tx = tg ? scAz(tg.az) : scAz(15), ty = tg ? scR(f) : scR(.65);
+  if (!locked) {
+    const ph = (t / (tg ? .55 : 1.43)) % 1, tri = ph < .5 ? ph * 2 : 2 - ph * 2;
+    const x = tg ? clamp(tx - .1 + .2 * tri, SC.x0 + .01, SC.x1 - .01) : SC.x0 + .03 + (SC.x1 - SC.x0 - .06) * tri;
+    const col = N / 64, d = Math.max(1, N / 220);
+    for (let i = 0; i < (tg ? 200 : 360); i++) { const sx = Math.round((x + (Math.random() - .5) * (tg ? .07 : .12)) * N / col) * col; g.fillRect(sx, (SC.y0 + Math.random() * (SC.y1 - SC.y0)) * N, d, d * 1.6); }
+    if (tg) {
+      if (Math.abs(x - tx) < .035) INTC.blip = 1; else INTC.blip = Math.max(0, (INTC.blip || 0) - dt / 2.2);
+      if (INTC.blip > 0) { g.globalAlpha = INTC.blip; g.fillStyle = '#ffd890'; g.fillRect(tx * N - N / 44, ty * N - N / 120, N / 22, N / 60); g.globalAlpha = 1; g.fillStyle = A; }
+    } else if (INTC) INTC.blip = 0;
+    g.lineWidth = Math.max(1.5, N / 170); g.beginPath(); g.arc(P(tx), P(ty), P(.045), 0, 7); g.stroke(); // acquisition circle
+  } else {
+    const dd = Math.max(1.5, N / 200);
+    for (let y = SC.y0; y < SC.y1; y += .012) { // target line with the kink at its range
+      const kk = y > ty - .045 && y < ty + .045 ? Math.sin((y - ty + .045) / .09 * Math.PI * 2) * .018 : 0;
+      g.fillRect(P(tx + kk) - dd / 2, P(y), dd, dd);
+    }
+    g.beginPath(); g.arc(P(tx), P(ty), P(.012), 0, 7); g.fill();                         // the blob
+    g.lineWidth = Math.max(1.5, N / 170); g.beginPath(); g.arc(P(cx), P(cy), P(.07), 0, 7); g.stroke(); // aiming circle
+    const sx = clamp(scAz(tg.az), SC.x0 + .02, SC.x1 - .02), sy = clamp(cy - tg.el / 40 * .23, SC.y0 + .02, SC.y1 - .02);
+    g.beginPath(); g.arc(P(sx), P(sy), P(.013), 0, 7); g.fill();                         // steering dot
+    const fr = clamp((tg.rng - .5) / 9.5, 0, 1);                                         // range-to-go arc
+    if (fr > .01) { g.lineWidth = Math.max(1, N / 250); g.beginPath(); g.arc(P(cx), P(cy), P(.24), -Math.PI / 2, -Math.PI / 2 + fr * Math.PI * 2); g.stroke(); }
+    if (tg.rng < .5) { line(SC.x0 + .03, SC.y0 + .05, SC.x1 - .03, SC.y1 - .05, 110); line(SC.x1 - .03, SC.y0 + .05, SC.x0 + .03, SC.y1 - .05, 110); } // breakaway
+  }
+  g.restore();
+  // on the bezel: elevation marker, and the W lamps lit while locked on
+  g.fillStyle = '#f2f2ee'; g.fillRect(P(.842), P(scEl(tg ? clamp(tg.el, -10, 40) : 0)) - P(.017), P(.03), P(.034));
+  if (locked) { g.fillStyle = 'rgba(255,179,64,.85)'; for (const x of [.27, .66]) g.fillRect(P(x - .035), P(.027), P(.07), P(.04)); g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${N / 26}px "Arial Narrow", Arial, sans-serif`; for (const x of [.27, .66]) g.fillText('W', P(x), P(.048)); }
 }
 AFRM = { grp: new THREE.Group() }; cockpit.add(AFRM.grp); fitAirframe();
 INTC = { phase: 'idle', t0: 0, next: 0, gciText: null }; showGci('');
