@@ -87,7 +87,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 17 Dec 21:15 (AI.23 scope, lock-on, offshore sea)</p>
+  <p class="attr">Version 17 Dec 21:30 (amber scales, one range scale lit, no grain square)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1006,6 +1006,13 @@ function grainTex() {
 const grain = groundMesh(new THREE.MeshBasicMaterial({ map: grainTex(), fog: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
   blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), 6);
 grain.rotation.x = -Math.PI / 2; grain.scale.set(60000, 60000, 1); grain.material.map.repeat.set(300, 300);
+// fade the grain out with distance and towards its edges, so the 60 km square never shows from afar (it was visible over the sea)
+grain.material.onBeforeCompile = sh => {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGrUv; varying float vGrD;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvGrUv = uv; vGrD = length(mvPosition.xyz);');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGrUv; varying float vGrD;')
+    .replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 e = min(vGrUv, 1.0 - vGrUv); float k = (1.0 - smoothstep(3000.0, 12000.0, vGrD)) * smoothstep(0.0, 0.12, min(e.x, e.y)); diffuseColor.rgb = mix(vec3(1.0), diffuseColor.rgb, k); }');
+};
 
 /* ================= Binbrook airfield ================= */
 /* ===== Binbrook as it was in the Lightning years ===== */
@@ -2203,12 +2210,10 @@ function radarBezel(g, N) { // drawn once into the scope's background
   const P = v => v * N, Y = i => SC.y0 + i * (SC.y1 - SC.y0) / 4;
   g.fillStyle = '#0b0b0b'; g.fillRect(0, 0, N, N);
   g.fillStyle = SC.dim; g.fillRect(P(SC.x0), P(SC.y0), P(SC.x1 - SC.x0), P(SC.y1 - SC.y0));
-  g.fillStyle = g.strokeStyle = '#e8e8e2'; g.textBaseline = 'middle'; g.font = `600 ${N / 24}px "Arial Narrow", Arial, sans-serif`;
-  const tick = (x, y, w) => g.fillRect(P(x), P(y) - Math.max(1, N / 400), P(w), Math.max(2, N / 200));
+  // the scales are lit from behind and seen through the same amber filter; the three range scales are drawn live,
+  // only the one in use lit
+  g.fillStyle = g.strokeStyle = SC.amber; g.textBaseline = 'middle'; g.font = `600 ${N / 24}px "Arial Narrow", Arial, sans-serif`;
   g.textAlign = 'center';
-  ['8', '7', '6', '5', '4'].forEach((t, i) => { g.fillText(t, P(.035), P(Y(i))); tick(.055, Y(i), .02); if (i < 4) tick(.06, Y(i + .5), .015); });
-  ['4', '3', '2', '1', '0'].forEach((t, i) => { g.fillText(t, P(.12), P(Y(i))); tick(.14, Y(i), .02); if (i < 4) tick(.145, Y(i + .5), .015); });
-  [10, 8, 6, 4, 2, 0].forEach((t, i) => { const y = SC.y0 + i * (SC.y1 - SC.y0) / 5; g.fillText(String(t), P(.785), P(y)); tick(.755, y, .012); });
   [40, 30, 20, 10, 0, -10].forEach((t, i) => { const y = SC.y0 + i * (SC.y1 - SC.y0) / 5; g.fillText((t < 0 ? '-10' : '-' + t), P(.915), P(y)); });
   g.fillRect(P(.835), P(SC.y0), Math.max(1, N / 300), P(SC.y1 - SC.y0));
   [['40', -40], ['20', -20], ['0', 0], ['20', 20], ['40', 40]].forEach(([t, a]) => g.fillText(t, P(scAz(a)), P(.935)));
@@ -2267,8 +2272,16 @@ function radarScene(g, N, dt) {
     if (tg.rng < .5) { line(SC.x0 + .03, SC.y0 + .05, SC.x1 - .03, SC.y1 - .05, 110); line(SC.x1 - .03, SC.y0 + .05, SC.x0 + .03, SC.y1 - .05, 110); } // breakaway
   }
   g.restore();
+  // range scales on the bezel: 40-80 (outer left), 0-40 (inner left) or 0-10 (right), only the one in use lit
+  { const mode = locked ? 2 : tg && tg.rng <= 40 ? 1 : 0, Y = i => SC.y0 + i * (SC.y1 - SC.y0) / 4;
+    const tick = (x, y, w) => g.fillRect(P(x), P(y) - Math.max(1, N / 400), P(w), Math.max(2, N / 200));
+    g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = `600 ${N / 24}px "Arial Narrow", Arial, sans-serif`;
+    const lit = m => { g.fillStyle = m === mode ? A : '#2a1906'; };
+    lit(0); ['8', '7', '6', '5', '4'].forEach((tt, i) => { g.fillText(tt, P(.035), P(Y(i))); tick(.055, Y(i), .02); if (i < 4) tick(.06, Y(i + .5), .015); });
+    lit(1); ['4', '3', '2', '1', '0'].forEach((tt, i) => { g.fillText(tt, P(.12), P(Y(i))); tick(.14, Y(i), .02); if (i < 4) tick(.145, Y(i + .5), .015); });
+    lit(2); [10, 8, 6, 4, 2, 0].forEach((tt, i) => { const y = SC.y0 + i * (SC.y1 - SC.y0) / 5; g.fillText(String(tt), P(.785), P(y)); tick(.755, y, .012); }); }
   // on the bezel: elevation marker, and the W lamps lit while locked on
-  g.fillStyle = '#f2f2ee'; g.fillRect(P(.842), P(scEl(tg ? clamp(tg.el, -10, 40) : 0)) - P(.017), P(.03), P(.034));
+  g.fillStyle = '#ffd890'; g.fillRect(P(.842), P(scEl(tg ? clamp(tg.el, -10, 40) : 0)) - P(.017), P(.03), P(.034));
   if (locked) { g.fillStyle = 'rgba(255,179,64,.85)'; for (const x of [.27, .66]) g.fillRect(P(x - .035), P(.027), P(.07), P(.04)); g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${N / 26}px "Arial Narrow", Arial, sans-serif`; for (const x of [.27, .66]) g.fillText('W', P(x), P(.048)); }
 }
 AFRM = { grp: new THREE.Group() }; cockpit.add(AFRM.grp); fitAirframe();
