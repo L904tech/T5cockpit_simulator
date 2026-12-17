@@ -166,3 +166,5 @@ If the headset shows an old version, add ?v=NNNN to the address.
 - Bear long-range speck: soft round point, 2 px, fades out by 45 km (was a hard 3 px square).
 - seaEven(): imagery materials repaint dark bluish pixels one even sea colour (linear .021,.058,.092), so the sea no
   longer shows as blocks of different shades.
+
+- 17 Dec 16:45: wing notch moved to the leading edge (about two thirds out, outer leading edge slightly proud), owner's photo of XR726; trailing edge straight again.

@@ -82,7 +82,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 17 Dec 17:00 (tail, wing notch, red-nosed Red Tops, even sea)</p>
+  <p class="attr">Version 17 Dec 16:45 (leading-edge notch)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1940,9 +1940,9 @@ function buildAirframe() {
     g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); add(g, skinM);
     if (mirror) { const m = g.clone(); m.scale(-1, 1, 1); add(m, skinM); }
   };
-  // wings: 60 degree leading edge, the aileron across the square-cut tip, and the famous notch in the trailing edge
-  // between the flap and the aileron
-  slab([[.55, 2.3], [5.3, 10.3], [5.3, 11.4], [3.5, 11.4], [3.22, 9.9], [3.0, 10.6], [.55, 10.6]], .16, -1.42, true);
+  // wings: 60 degree leading edge with the famous notch cut into it about two thirds out (the outer leading edge stands a
+  // little proud of the inner one), square-cut tip with the aileron across it
+  slab([[.55, 2.3], [3.34, 7.13], [3.44, 7.52], [3.5, 7.27], [5.3, 10.4], [5.3, 11.4], [.55, 10.6]], .16, -1.42, true);
   // all-moving tailplane, set low on the rear fuselage
   slab([[.45, 12.5], [2.45, 14.6], [2.45, 15.25], [.45, 15.05]], .09, -1.98, true);
   // the flat-topped fin of the T5, on the spine
