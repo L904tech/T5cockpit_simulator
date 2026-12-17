@@ -54,6 +54,11 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
 .splash .btn{flex:1 1 200px;min-height:52px;font-size:16px}
 .splash.gone{display:none}
 .sheet.small .help,.sheet.small .st,.sheet.small .attr,.sheet.small #dl{display:none}
+/* collapsed: just a slim title bar at the bottom of the screen */
+.sheet.small>*:not(h1):not(.min){display:none!important}
+.sheet.small{padding:4px 48px 4px 14px!important;width:auto;bottom:max(6px,env(safe-area-inset-bottom));border-radius:12px}
+.sheet.small h1{font-size:15px!important;margin:0!important;line-height:32px}
+.sheet.small .min{top:2px;width:36px;height:36px;font-size:18px}
 </style>
 <section class="splash" id="splash" role="dialog" aria-labelledby="splashTitle">
   <div class="card">
@@ -82,7 +87,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 17 Dec 16:45 (leading-edge notch)</p>
+  <p class="attr">Version 17 Dec 19:50 (slim info bar, sea edge)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -946,7 +951,7 @@ function groundMesh(mat, order) {
 }
 const base = groundMesh(new THREE.MeshBasicMaterial({ color: 0x6d8a52 }), 0);
 base.rotation.x = -Math.PI / 2; base.scale.set(900000, 900000, 1);
-const seaFar = groundMesh(new THREE.MeshBasicMaterial({ color: 0x3f6a84 }), 1);
+const seaFar = groundMesh(new THREE.MeshBasicMaterial({ color: 0x284455 }), 1);
 { const a = toLocal(56, 0.9), b = toLocal(52, 6); seaFar.rotation.x = -Math.PI / 2; seaFar.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2); seaFar.scale.set(b.x - a.x, b.z - a.z, 1); }
 
 // Approximate geography (lat, lon) for the drawn map.
@@ -979,7 +984,7 @@ function drawMap(S) {
   const P = ([lat, lon]) => [(lon - EXT.w) / (EXT.e - EXT.w) * S, (EXT.n - lat) / (EXT.n - EXT.s) * S];
   const pxPerKm = S / ((EXT.e - EXT.w) * KX / 1000);
   const path = pts => { g.beginPath(); pts.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); };
-  g.fillStyle = '#3f6a84'; g.fillRect(0, 0, S, S);
+  g.fillStyle = '#284455'; g.fillRect(0, 0, S, S);
   const land = [[52.9, -2], ...COAST_S, ...COAST_N, [54.9, -2]];
   g.save(); path(land); g.closePath(); g.clip();
   g.fillStyle = '#6f8b4f'; g.fillRect(0, 0, S, S);

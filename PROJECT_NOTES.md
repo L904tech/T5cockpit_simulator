@@ -168,3 +168,5 @@ If the headset shows an old version, add ?v=NNNN to the address.
   longer shows as blocks of different shades.
 
 - 17 Dec 16:45: wing notch moved to the leading edge (about two thirds out, outer leading edge slightly proud), owner's photo of XR726; trailing edge straight again.
+
+- 17 Dec 19:50: the "–" button now collapses the info panel to a slim title bar at the bottom (+ expands it). Far sea (seaFar mesh and the drawn map sea) recoloured #284455 to match the even imagery sea, so there is no line where the imagery ends.
