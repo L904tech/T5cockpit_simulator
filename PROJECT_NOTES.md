@@ -136,3 +136,22 @@ If the headset shows an old version, add ?v=NNNN to the address.
 - Engine sound is spatial: roar, reheat, whine, recorded loops, start-up and reheat light-up go through an HRTF
   PannerNode fixed 6 m behind the cockpit centre (cockpit frame); the AudioListener follows the head pose in that frame
   each frame (updateListener). Wind stays non-spatial; sonic boom and fanfare go straight out.
+
+## 17 Dec: own airframe, windscreen glass, Bear intercept (shared block "own airframe, windscreen, Bear intercept", identical in both repos)
+- Own airframe (buildAirframe / fitAirframe, in the cockpit frame so it shows in mixed reality too): T5 nose lofted from
+  stations (intake lip at ~4.3 m ahead of the eye, metal lip ring, dark duct, shock cone), fuselage sides that leave the rail
+  just outside the cockpit wall and bulge out below it, rear fuselage, 60° wings, Red Top missiles (white, glass nose, canards,
+  tail wings) on pylons low on the forward fuselage. Leaning forward shows the nose; leaning over the side shows the fuselage
+  falling away and the missiles. Grey upper / light grey lower; lit by the world sun. Hidden during calibration.
+- Cockpit tub mask now goes down to 1.6 m below the eye (was 2.5 m) so it stays inside the fuselage.
+- Windscreen glass (buildWindscreen, modelled cockpit only, so not in mixed reality): lofted from the coaming to the old
+  canopy-arch line, same tint as the gunsight glass, brighter at grazing angles, soft sheen bands that move with the head.
+  No frame (frame removed earlier at the owner's request).
+- Bear: Tu-95 (lathe fuselage, 35° wings, 4 nacelles, contra-rotating props as one instanced mesh, fin red stars, tail
+  turret that turns to watch you, dark dot at long range). Racetrack centred 54.31 N 0.30 E (~25 nm off Scarborough),
+  legs 340/160, 36 km legs, 6.2 km turns, 30,000 ft, 185 m/s. ?bear=0 removes it.
+- GCI: once airborne, Binbrook GCI gives a vector with lead (message + spoken via speechSynthesis if the browser has it;
+  ?voice=0 mutes), updates every ~28 s or on a big change, a blue GCI line under the readout. Radar paints the target as the
+  scan passes (20 nm scale, 10 nm inside 9 nm). Within 6 km: tally-ho. Hold within 300 m beside it (not behind), within
+  35 kt, for 5 s: identified, time from scramble, fanfare. 25 s later the Bear turns for home (040). Close behind it: wake
+  bumps. Hitting it: crash. Reset (B / crash) puts it back on the racetrack.
