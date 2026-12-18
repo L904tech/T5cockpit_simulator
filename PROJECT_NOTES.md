@@ -184,3 +184,12 @@ If the headset shows an old version, add ?v=NNNN to the address.
 
 ## 18 Dec 2026 - windscreen rake
 - Base of the windscreen moved 27 cm forward onto the nose (zb = DF - .34, yb = DC - .015), top kept 30 cm above the coaming: glass now slopes at about 30 degrees from horizontal, matching side-on photos of a T5.
+
+## 18 Dec 2026 - main panel, part 1 (from the Farnborough photos and tape measurements)
+- Pupil's second gauge row is now JPT 1, JPT 2, RAM AIR TEMP (0-150 C), VENTRAL (LB x100, 0-22) and hydraulic P.S.I. x1000 (0-4). The g-meter is no longer on the panel (it lives on the coaming; to be modelled there). New SCALE entries ram, vent, psi4.
+- Live: ram air temp is total air temperature from ISA static temperature and Mach; a 2,000 lb ventral pack (cpDyn.vent) burns first, then the mains; hydraulic gauge follows engine rpm.
+- Standard warning panel captions are the real ones: OIL 1/2, FUEL 1/2, TTC 1/2, TURB, A.C., HYD 1/2, CAN, GEN, blank, ICE, PUMP P/S. GEN, HYD 1/2 and OIL 1/2 light during the start until each engine winds up.
+- Armament select reads OFF, RB, GUNS, GW.
+- Lower switch panel right of the pupil's stick (LSW table): fuel transfer, emergency ventral transfer (guarded), fuel test, T/E tank; UHF aerial/normal/power/set, tele-briefing lamp, intercom; channel A UHF standby (guarded), ILS/VP IND, VP meter sensitivity, nav light, taxi light, MRG lamp, fast erect; DIM PORT/CENTRE/STBD knobs. Painted labels + 3D levers, guards, lamp caps, knobs.
+- Starter panel left of the instructor's stick (SSW table): liquid-oxygen contents pair, Nos 1/2 engine cocks with red/green flags, fuel pumps, ganged bar, instrument/engine masters, pitot, windscreen heat port/side/stbd, battery, cabin air, isolate, engine start buttons, rudder bar adjust T-handle.
+- Centre pedestal widened to 8.5 cm with its own face texture (pedestalTex): C lamp, T button, 14-lamp box with UNLOCK cover, F1/F2 fire buttons in striped rings, jettison panel (O/WING TANK guarded switch, ILS VOL, ILS MASTER, striped drop-tank handle), A-L selector.

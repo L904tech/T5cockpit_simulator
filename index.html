@@ -87,7 +87,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 18 Dec 17:50 (windscreen raked back to ~30 degrees)</p>
+  <p class="attr">Version 18 Dec 18:30 (real panel layout: gauges, captions, lower panels, pedestal)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -335,7 +335,8 @@ const SCALE = {
   fuel: v => -135 + 270 * clamp(v, 0, 30) / 30,
   psi: v => -120 + 240 * clamp(v, 0, 5) / 5,
   g: v => -135 + 270 * clamp((v + 4) / 12, 0, 1),
-  temp: v => -120 + 240 * clamp((v + 50) / 200, 0, 1)
+  temp: v => -120 + 240 * clamp((v + 50) / 200, 0, 1),
+  ram: v => -135 + 270 * clamp(v, 0, 150) / 150, vent: v => -135 + 270 * clamp(v, 0, 22) / 22, psi4: v => -120 + 240 * clamp(v, 0, 4) / 4
 };
 // strip-speed indicator: where a speed sits along the window (0..1), read off the photos
 const IAS_PTS = [[0, .015], [100, .06], [150, .18], [200, .29], [300, .46], [400, .62], [500, .75], [600, .87], [700, .975]];
@@ -360,8 +361,9 @@ const GAUGES = [
   { k: 'asiS', x: -.045, y: -.276, r: .021 }, { k: 'altS', x: .008, y: -.276, r: .021 },
   { k: 'rpm1', x: -.19, y: -.335, r: .025 }, { k: 'rpm2', x: -.132, y: -.335, r: .025 },
   { k: 'fuel1', x: -.074, y: -.335, r: .025 }, { k: 'fuel2', x: -.016, y: -.335, r: .025 },
-  { k: 'jpt1', x: -.19, y: -.392, r: .024 }, { k: 'jpt2', x: -.132, y: -.392, r: .024 },
-  { k: 'temp', x: -.074, y: -.392, r: .022 }, { k: 'g', x: -.016, y: -.392, r: .022 },
+  // second row as in the Farnborough T5: two JPTs, ram air temperature, ventral tank contents, hydraulic pressure
+  { k: 'jpt1', x: -.2, y: -.392, r: .021 }, { k: 'jpt2', x: -.148, y: -.392, r: .021 },
+  { k: 'ram', x: -.096, y: -.392, r: .021 }, { k: 'vent', x: -.044, y: -.392, r: .021 }, { k: 'psi4', x: .007, y: -.392, r: .021 },
   { k: 'tail', x: -.33, y: -.29, r: .025 }, { k: 'clock', x: -.33, y: -.358, r: .025 },
   // instructor's side
   { k: 'asiS', x: .52, y: -.232, r: .024 }, { k: 'aiS', x: .585, y: -.238, r: .033 }, { k: 'altS', x: .65, y: -.232, r: .024 },
@@ -369,7 +371,22 @@ const GAUGES = [
   { k: 'rpm1', x: .525, y: -.368, r: .02 }, { k: 'rpm2', x: .572, y: -.368, r: .02 },
   { k: 'fuel1', x: .775, y: -.29, r: .021 }, { k: 'fuel2', x: .83, y: -.29, r: .021 }, { k: 'clock', x: .89, y: -.29, r: .021 }
 ];
-const CAPTIONS = ['GEN 1', 'GEN 2', 'FUEL', 'FUEL 2', 'T.C. 1', 'T.C. 2', 'TURB', 'A.C.', 'HYD 1', 'HYD 2', 'CAN', 'OXY', 'ICE', 'P.F.C.', 'STAB', 'SPARE'];
+const CAPTIONS = ['OIL 1', 'OIL 2', 'FUEL 1', 'FUEL 2', 'TTC 1', 'TTC 2', 'TURB', 'A.C.', 'HYD 1', 'HYD 2', 'CAN', 'GEN', '', 'ICE', 'PUMP P', 'PUMP S']; // as on the real panel
+// lower switch panel to the right of the pupil's stick (15 x 25 cm on the aircraft, squeezed into the space here):
+// [type, x, y, label above, label below]  t toggle, g guarded toggle, l dimmable lamp, b push button, k DIM knob
+const LSW = [
+  ['t', .124, -.49, 'PORT↔STBD', 'FUEL TRANS'], ['l', .145, -.49], ['g', .168, -.49, 'NORM', "EMERG'Y VENT"], ['t', .195, -.49, 'FULL', 'EMPTY TEST'], ['b', .224, -.486, 'T/E TANK', ''],
+  ['t', .121, -.528, 'UPPER', 'LOWER'], ['t', .1395, -.528, 'NORMAL', 'MUTE'], ['t', .158, -.528, 'NORMAL', 'STANDBY'], ['t', .1765, -.528, 'NORMAL', 'STANDBY'], ['l', .196, -.528, 'TELE', ''], ['t', .2155, -.528, 'ON', 'OFF'], ['t', .236, -.528, 'NORMAL', "EMERG'Y"],
+  ['g', .121, -.568, 'GUARD', "CH A UHF SBY"], ['t', .1415, -.568, 'ILS', 'VP IND'], ['t', .1615, -.568, 'MIN', 'MAX VP'], ['t', .1815, -.568, 'STEADY', 'HI FLASH'], ['t', .2015, -.568, 'ON', 'TAXI LT'], ['l', .2205, -.568, 'MRG', 'PULL OFF'], ['b', .2395, -.568, 'FAST', 'ERECT'],
+  ['k', .13, -.6, '', 'DIM PORT'], ['k', .181, -.607, '', 'DIM CENTRE'], ['k', .232, -.6, '', 'DIM STBD']
+];
+const LSW_HEAD = [['UHF AERIAL', .121, -.5165], ['UHF', .1395, -.5165], ['UHF POWER', .158, -.5165], ['UHF SET', .1765, -.5165], ['INTERCOM', .2255, -.5165]];
+// starter panel to the left of the instructor's stick
+const SSW = [ // [x, y, label, blue lever]
+  [.343, -.523, 'PORT No1 COCK'], [.3605, -.523, 'PUMP'], [.3835, -.523, 'PUMP'], [.401, -.523, 'No2 STBD COCK'],
+  [.352, -.546, 'INST MASTER', 1], [.352, -.566, 'PITOT'], [.352, -.586, 'W/S PORT'], [.352, -.605, 'BATTERY'],
+  [.393, -.546, 'ENG MASTER'], [.393, -.566, 'W/S SIDE'], [.393, -.586, 'W/S STBD'], [.393, -.605, 'CABIN AIR'], [.432, -.575, 'ISOLATE', 1]
+];
 const SWP = { x0: .418, x1: .48, top: -.2, bot: -.33 }; // standard warning panel
 const capPos = i => [SWP.x0 + .004 + (i % 2) * .027 + .0125, SWP.top - .012 - Math.floor(i / 2) * .0148];
 
@@ -437,7 +454,7 @@ function drawPanelTexture() {
   // armament select, toggles
   plate(.41, -.336, .487, -.381, '#4a545d', { wear: 1.2 });
   text('ARMAMENT', .4485, -.3405, .0038); text('SELECT', .4485, -.345, .0038);
-  text('RB', .4485, -.3505, .0042, '#e6e3da', 'center', 700); text('GUNS', .434, -.364, .0036, '#e6e3da', 'center', 700); text('OFF', .463, -.364, .0036, '#e6e3da', 'center', 700);
+  text('OFF', .435, -.351, .0034, '#e6e3da', 'center', 700); text('RB', .433, -.366, .0034, '#e6e3da', 'center', 700); text('GUNS', .4625, -.351, .0032, '#e6e3da', 'center', 700); text('GW', .464, -.366, .0034, '#e6e3da', 'center', 700);
   plate(.376, -.385, .487, -.43, '#4a545d', { wear: 1.6 });
   ['SAFE', 'SIGHT', 'CAMERA', 'IRS'].forEach((t, i) => text(t, .39 + i * .025, -.42, .0034));
   // UHF controller and the autopilot controller (black panels), placard card
@@ -459,10 +476,7 @@ function drawPanelTexture() {
   g.strokeStyle = '#e4e2da'; g.lineWidth = Math.max(1, K(.0012)); g.beginPath(); g.arc(X(.29), Y(-.445), K(.028), -2.1, -1.04); g.stroke(); // trim indicator arc
   for (let i = -3; i <= 3; i++) { const a = -1.57 + i * .17; g.beginPath(); g.moveTo(X(.29) + Math.cos(a) * K(.026), Y(-.445) + Math.sin(a) * K(.026)); g.lineTo(X(.29) + Math.cos(a) * K(.031), Y(-.445) + Math.sin(a) * K(.031)); g.stroke(); }
   // centre pedestal top: lamp strip and striped handle further down
-  rect(.256, -.465, .326, -.62, '#4a535b'); wearRect(g, r, X(.256), Y(-.465), K(.07), K(.155), K(.003), 1.4, CHIP_GREY);
-  rect(.271, -.49, .311, -.57, '#101113');
-  for (let i = 0; i < 12; i++) { const x = .278 + (i % 2) * .018, y = -.497 - Math.floor(i / 2) * .012; rect(x - .006, y + .004, x + .006, y - .004, '#3a3b38'); rect(x - .005, y + .003, x + .005, y - .003, '#55564f'); }
-  for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#111' : '#e0b52a'; g.beginPath(); const y0 = Y(-.585), x0 = X(.276); g.moveTo(x0 + K(i * .005), y0); g.lineTo(x0 + K(i * .005 + .005), y0); g.lineTo(x0 + K(i * .005), y0 + K(.012)); g.lineTo(x0 + K(i * .005 - .005), y0 + K(.012)); g.fill(); }
+  rect(.249, -.465, .334, -.62, '#3a4249');
   // gear indicator, fire and reheat lamp housings, labels
   plate(-.282, -.262, -.222, -.33, '#2a2e31', { screws: false, chips: CHIP_BLACK });
   text('U/C', -.252, -.267, .0034); for (const [x, y] of [[-.252, -.282], [-.267, -.31], [-.237, -.31]]) { rect(x - .009, y + .009, x + .009, y - .009, '#151617'); text('UP', x, y, .0035, '#5a2a22', 'center', 700); }
@@ -472,12 +486,38 @@ function drawPanelTexture() {
   // oxygen flow "doll's eyes"
   rect(-.17, -.26, -.1, -.286, '#1d1f21'); text('OXY FLOW', -.135, -.255, .0034);
   for (const x of [-.152, -.118]) { g.fillStyle = '#0c0c0c'; g.beginPath(); g.arc(X(x), Y(-.273), K(.0085), 0, 7); g.fill(); }
-  text('RAM AIR TEMP', -.074, -.421, .0031);
+  text('RAM AIR TEMP', -.096, -.418, .0029); text('VENTRAL', -.044, -.418, .0029); text('PRESSURE', .007, -.418, .0029);
   // knob and switch panels below (painted detail; the bigger knobs are 3D)
   const switchRow = (x0, y, n, dx, lbls) => { for (let i = 0; i < n; i++) { const x = x0 + i * dx; g.fillStyle = '#1b1d1f'; g.beginPath(); g.arc(X(x), Y(y), K(.0045), 0, 7); g.fill(); g.fillStyle = '#7e8488'; g.beginPath(); g.arc(X(x), Y(y), K(.0028), 0, 7); g.fill(); if (lbls) text(lbls[i % lbls.length], x, y + .009, .003); } };
   switchRow(-.38, -.475, 6, .045, ['GEN', 'BATT', 'PUMP', 'FEED', 'IGN', 'RELIGHT']); switchRow(-.38, -.53, 6, .045, ['NAV', 'TAXI', 'LAND', 'ANTI-COL', 'PITOT', 'CAB']);
-  switchRow(.125, -.49, 3, .045, ['RADAR', 'STBY', 'TEST']); switchRow(.125, -.54, 3, .045, ['I.F.F.', 'MODE', 'CODE']);
-  switchRow(.345, -.49, 3, .045, ['FLAP', 'AIRBRK', 'TRIM']); switchRow(.345, -.54, 3, .045, ['PRESS', 'TEMP', 'DEMIST']);
+  { // lower switch panel: bushings, lamp holders and engraved labels; the levers and knobs are 3D
+    const lt = (t, x, y, s) => { if (t) text(t, x, y, s || .0022, '#dad7cc', 'center', 600); };
+    const hole = (x, y, rr, c) => { g.fillStyle = 'rgba(0,0,0,.6)'; g.beginPath(); g.arc(X(x) + 1, Y(y) + 1, K(rr * 1.15), 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(X(x), Y(y), K(rr), 0, 7); g.fill(); };
+    for (const [ty, x, y, a, b] of LSW) {
+      if (ty === 't' || ty === 'g') { hole(x, y, .0045, '#26221d'); hole(x, y, .0028, '#8b8778'); }
+      else if (ty === 'l') hole(x, y, .0062, '#9a9a92');
+      else if (ty === 'b') hole(x, y, .0062, '#1d1f21');
+      else hole(x, y, .0035, '#9a9a92');
+      if (ty === 'k') { lt(b, x, y + .0115); continue; }
+      lt(a, x, y + .0085); lt(b, x, y - .0085);
+    }
+    for (const [t, x, y] of LSW_HEAD) lt(t, x, y, .002);
+    text('FUEL CONTENTS', .224, -.474, .0021, '#dad7cc', 'center', 600);
+    for (const [x, y] of [[.137, -.509], [.158, -.509], [.207, -.509], [.226, -.509], [.152, -.547], [.2065, -.547], [.119, -.585], [.236, -.585]]) screw(x, y, .0034); // blanking plugs
+    // starter panel: liquid-oxygen contents pair, switch labels, engine start buttons
+    const pl = .337; g.fillStyle = '#4d565e'; g.beginPath(); g.roundRect(X(.362), Y(-.479), K(.044), K(.022), K(.011)); g.fill();
+    for (const cx of [.373, .395]) { hole(cx, -.49, .0098, '#0d0e0f'); g.save(); g.translate(X(cx), Y(-.49));
+      g.strokeStyle = '#c4361f'; g.lineWidth = K(.0016); g.beginPath(); g.arc(0, 0, K(.0078), 2.1, 2.5); g.stroke(); g.beginPath(); g.arc(0, 0, K(.0078), 5.9, 6.3); g.stroke();
+      g.fillStyle = IVORY; g.font = F(.0019, 700); g.textAlign = 'center'; g.textBaseline = 'middle';
+      ['0', '¼', '½', '¾', 'F'].forEach((t, i) => { const a = (-120 + i * 60) * D2R; g.fillText(t, Math.sin(a) * K(.0058), -Math.cos(a) * K(.0058)); });
+      g.fillStyle = '#5fa36a'; g.font = F(.0013, 700); g.fillText('LIQUID OXYGEN', 0, K(.0045));
+      g.strokeStyle = IVORY; g.lineWidth = K(.0008); g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.sin(-115 * D2R) * K(.007), -Math.cos(-115 * D2R) * K(.007)); g.stroke(); g.restore(); }
+    for (const [x, y, t, blue] of SSW) { hole(x, y, .0042, blue ? '#1d3d3f' : '#26221d'); hole(x, y, .0026, '#8b8778'); lt(t, x, y + .008, .0019); }
+    text('FUEL', .372, -.509, .0021, '#dad7cc', 'center', 600);
+    for (const [x, t] of [[.423, 'No1'], [.446, 'No2']]) { hole(x, -.527, .0075, '#151617'); hole(x, -.527, .0058, '#5b4d44'); g.strokeStyle = '#7d6a3a'; g.lineWidth = K(.0007); g.beginPath(); g.arc(X(x), Y(-.527), K(.0062), 0, 7); g.stroke(); lt(t, x, -.517, .0019); }
+    lt('ENGINE START', .4345, -.538, .0019); lt('RUD BAR ADJUST', .44, -.5, .0017);
+    for (const [x, y] of [[.342, -.479], [.428, -.479], [.342, -.506], [.415, -.552], [.432, -.597]]) screw(x, y, .0034);
+  }
   switchRow(.725, -.36, 5, .045, ['STBY', 'GEN', 'COMP', 'RAD', 'LIGHTS']); switchRow(.725, -.42, 5, .045, ['FUEL', 'XFER', 'VENT', 'TANKS', 'DUMP']);
   switchRow(.505, -.41, 4, .05, ['RAD', 'GAIN', 'SCAN', 'HT']);
   for (let i = 0; i < 5; i++) { const x = -.39 + r() * .25, y = -.56 - r() * .05; rect(x, y, x + .03 + r() * .04, y - .012 - r() * .02, '#202325'); }
@@ -546,6 +586,9 @@ function drawDial(g, cx, cy, R, gd, r, K) {
   if (base === 'jpt') { for (let v = 0; v <= 1000; v += 50) tick(SCALE.jpt(v), v % 100 ? .08 : .15, R * .028); for (let v = 200; v <= 1000; v += 200) label(SCALE.jpt(v), v / 100, .62, .19); redArc(SCALE.jpt(720), SCALE.jpt(1000)); title('°C ×100', .35, .11); title('J.P.T. ' + kind.slice(-1), .5, .11); }
   if (base === 'fuel') { for (let v = 0; v <= 30; v++) tick(SCALE.fuel(v), v % 2 ? .07 : .14, R * .025); for (let v = 0; v <= 28; v += 4) label(SCALE.fuel(v), v, .62, .17); title('MAIN', -.3, .16); title('LB×100', .4, .11); }
   if (base === 'psi') { for (let v = 0; v <= 5; v += .5) tick(SCALE.psi(v), v % 1 ? .08 : .16, R * .03); for (let v = 1; v <= 5; v++) label(SCALE.psi(v), v, .6, .22); title('P.S.I. ×1000', .38, .12); title(gd.t || '', .62, .11); }
+  if (base === 'ram') { for (let v = 0; v <= 150; v += 5) tick(SCALE.ram(v), v % 25 ? .07 : .15, R * .028); for (const v of [0, 50, 100, 150]) label(SCALE.ram(v), v, .6, .18); title('°C', .1, .2); }
+  if (base === 'vent') { for (let v = 0; v <= 22; v++) tick(SCALE.vent(v), v % 2 ? .07 : .14, R * .025); for (let v = 0; v <= 22; v += 2) label(SCALE.vent(v), v, .64, .15); title('VENTRAL', -.32, .13); title('LB×100', .38, .12); }
+  if (base === 'psi4') { for (let v = 0; v <= 4; v += .25) tick(SCALE.psi4(v), v % 1 ? .08 : .16, R * .03); for (let v = 0; v <= 4; v++) label(SCALE.psi4(v), v, .6, .22); title('P.S.I.', .3, .16); title('×1000', .5, .12); }
   if (base === 'temp') { for (let v = -50; v <= 150; v += 10) tick(SCALE.temp(v), v % 50 ? .07 : .15, R * .028); for (const v of [-50, 0, 50, 100, 150]) label(SCALE.temp(v), v, .6, .16); title('°C', .4, .14); }
   if (base === 'g') { for (let v = -4; v <= 8; v++) tick(SCALE.g(v), .14, R * .03); for (const v of [-4, 0, 4, 8]) label(SCALE.g(v), v, .62, .2); title('G', .4); }
   if (base === 'clock') { for (let i = 0; i < 60; i++) tick(i * 6, i % 5 ? .06 : .14, R * (i % 5 ? .02 : .04)); for (let i = 1; i <= 12; i++) label(i * 30, i, .68, .18); }
@@ -613,10 +656,38 @@ function screenTex() { // dark, slightly brown radar screen with a reflection
   g.fillStyle = 'rgba(255,240,220,.18)'; g.beginPath(); g.ellipse(40, 90, 26, 10, -.5, 0, 7); g.fill();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+function pedestalTex() { // face of the centre pedestal, 8.5 cm wide, from the panel down to the floor (photos and tape)
+  const W = .085, H = .49, S = CPQ ? 1400 : 2048, c = document.createElement('canvas'); c.width = Math.round(S * W / H); c.height = S;
+  const g = c.getContext('2d'), k = S / H, r = rng(404), X = x => (x - (.291 - W / 2)) * k, Y = y => (-.47 - y) * k, K = v => v * k;
+  const txt = (t, x, y, s, col, rot) => { g.save(); g.translate(X(x), Y(y)); if (rot) g.rotate(rot); g.font = `700 ${K(s)}px "Arial Narrow", Arial, sans-serif`; g.fillStyle = col || '#dcd9cf'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, 0); g.restore(); };
+  g.fillStyle = '#4a535b'; g.fillRect(0, 0, c.width, S); speckle(g, r, c.width, S, 2500, 'rgba(255,255,255,.04)', 'rgba(0,0,0,.1)');
+  // lamp box with hinged black cover and UNLOCK arrow
+  g.fillStyle = '#0f1011'; g.fillRect(X(.262), Y(-.503), K(.058), K(.098)); g.fillStyle = '#1a1b1c'; g.fillRect(X(.268), Y(-.507), K(.047), K(.09));
+  for (let i = 0; i < 14; i++) { const x = .281 + (i % 2) * .021, y = -.514 - Math.floor(i / 2) * .0118; g.fillStyle = '#2a1714'; g.beginPath(); g.ellipse(X(x), Y(y), K(.0085), K(.0042), 0, 0, 7); g.fill(); g.fillStyle = 'rgba(160,70,60,.25)'; g.beginPath(); g.ellipse(X(x - .002), Y(y + .001), K(.004), K(.0015), 0, 0, 7); g.fill(); }
+  txt('UNLOCK \u2192', .265, -.555, .0034, '#e8e6de', -Math.PI / 2);
+  // fire-button cups
+  for (const x of [.278, .304]) { g.fillStyle = '#121314'; g.beginPath(); g.arc(X(x), Y(-.619), K(.0125), 0, 7); g.fill(); }
+  // jettison panel
+  g.fillStyle = '#3e464d'; g.fillRect(X(.252), Y(-.634), K(.078), K(.07)); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 2; g.strokeRect(X(.252), Y(-.634), K(.078), K(.07));
+  txt('ILS', .28, -.637, .0028); txt('VOL', .303, -.637, .0028); txt('ON', .314, -.638, .0026);
+  txt('O/WING TANK', .268, -.655, .0024); txt('JETTISON', .268, -.659, .0024); txt('ILS', .315, -.655, .0024); txt('MASTER', .315, -.659, .0024);
+  txt('DROP TANK JETT', .268, -.689, .0021); txt('PULL HANDLE', .268, -.693, .0021); txt('MISSILE JETTISON', .314, -.686, .0019); txt('LIFT FLAP AND', .314, -.69, .0019); txt('PRESS BUTTON', .314, -.694, .0019);
+  // A-L selector box
+  g.fillStyle = '#16181a'; g.fillRect(X(.25), Y(-.693), K(.082), K(.088)); g.fillStyle = '#1e2124'; g.fillRect(X(.253), Y(-.696), K(.076), K(.082));
+  'ABCDEFGHIJKL'.split('').forEach((t, i) => { const a = (-150 + i * 27.3) * D2R, cx = X(.291), cy = Y(-.735);
+    g.strokeStyle = '#d8d5cc'; g.lineWidth = K(.0008); g.beginPath(); g.moveTo(cx + Math.sin(a) * K(.017), cy - Math.cos(a) * K(.017)); g.lineTo(cx + Math.sin(a) * K(.022), cy - Math.cos(a) * K(.022)); g.stroke();
+    g.font = `700 ${K(.0055)}px Arial`; g.fillStyle = '#e2dfd5'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, cx + Math.sin(a) * K(.028), cy - Math.cos(a) * K(.028)); });
+  g.fillStyle = '#5a1a16'; g.beginPath(); g.arc(X(.3265), Y(-.771), K(.003), 0, 7); g.fill();
+  txt('\u2190', .318, -.708, .005, '#e8e6de');
+  // rivets down the lower part
+  for (let y = -.8; y > -.955; y -= .02) for (const x of [.256, .326]) { g.fillStyle = '#5c656c'; g.beginPath(); g.arc(X(x), Y(y), K(.0014), 0, 7); g.fill(); }
+  wearRect(g, r, 0, 0, c.width, S, K(.0022), .5, CHIP_GREY.slice(2)); grime(g, r, 0, Y(-.78), c.width, S - Y(-.78), 10);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(4, aniso); return t;
+}
 function holeTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 40, 2, 32, 36, 44); gr.addColorStop(0, '#020202'); gr.addColorStop(1, '#141618'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 
 const cpMats = {};
-const cpDyn = { needles: [], cards: [], lamps: {}, glows: {}, vs: 0, lastY: 0, g: 1, slip: 0, fuel: 24, prevF: new THREE.Vector3(0, 0, -1), altK: -1, rngK: -1, frame: 0 };
+const cpDyn = { needles: [], cards: [], lamps: {}, glows: {}, vs: 0, lastY: 0, g: 1, slip: 0, fuel: 24, vent: 20, prevF: new THREE.Vector3(0, 0, -1), altK: -1, rngK: -1, frame: 0 };
 function buildCockpitT5() {
   for (const m of cpRoot.children) { if (m.geometry) m.geometry.dispose(); }
   cpRoot.clear(); cpDyn.needles = []; cpDyn.cards = []; cpDyn.lamps = {}; cpDyn.glows = {}; cpDyn.sticks = []; cpDyn.altK = cpDyn.rngK = -1;
@@ -631,7 +702,9 @@ function buildCockpitT5() {
       strap: cpMat(0xb8a882), metal: cpMat(0xa3a8ab), knob: cpMat(0x151617), dark: cpMat(0x26292c), darker: cpMat(0x141618),
       white: cpMat(0xd9d8d0), red: cpMat(0xa8261c), brass: cpMat(0xa88a4a), olive: cpMat(0x4a4f3c),
       screen: cpMat(0xffffff, { map: screenTex() }), hole: cpMat(0xffffff, { map: holeTex() }), bar: cpMat(0xffffff, { map: lightBarTex() }),
-      glass: new THREE.MeshBasicMaterial({ color: 0xcfe6e0, transparent: true, opacity: .13, depthWrite: false, side: THREE.DoubleSide })
+      glass: new THREE.MeshBasicMaterial({ color: 0xcfe6e0, transparent: true, opacity: .13, depthWrite: false, side: THREE.DoubleSide }),
+      stripeY: cpMat(0xffffff, { map: stripeTex('#141414', '#d9ad25') }), stripe2: cpMat(0xffffff, { map: (() => { const t = stripeTex('#141414', '#d9ad25'); t.repeat.set(2, 3); return t; })() }),
+      ped: cpMat(0xffffff, { map: pedestalTex() }), lampRed: cpMat(0x7a1d1a), amberLens: cpMat(0x6e4a1c), paleBlue: cpMat(0xa9bfc6), green: cpMat(0x3f6b4a), darkBrown: cpMat(0x4a3c35)
     });
   }
   const M = cpMats, Box = (w, h, d) => new THREE.BoxGeometry(w, h, d), Cyl = (a, b, h, n) => new THREE.CylinderGeometry(a, b, h, n || 12);
@@ -687,11 +760,35 @@ function buildCockpitT5() {
   knobZ(.232, -.41, .005, .006, M.dark); knobZ(.315, -.42, .005, .006, M.dark);
   const toggle = (x, y, a) => { knobZ(x, y, .004, .005, M.metal); cpAdd(Cyl(.0015, .002, .018, 6), M.metal, x, y + Math.sin(a || .5) * .008, DF + .011, (a || .5) + Math.PI / 2 - 1.2); };
   toggle(.359, -.413); toggle(.359, -.44); for (let i = 0; i < 4; i++) toggle(.39 + i * .025, -.405, i % 2 ? .7 : .4);
-  for (const [x, y] of [[-.36, -.475], [-.27, -.475], [-.18, -.53], [.17, -.49], [.39, -.54], [.77, -.36], [.86, -.42]]) toggle(x, y, .45);
+  for (const [x, y] of [[-.36, -.475], [-.27, -.475], [-.18, -.53], [.77, -.36], [.86, -.42]]) toggle(x, y, .45);
+  // lower switch panel and starter panel, from the photos
+  const tog = (x, y, up, mat) => { knobZ(x, y, .0033, .004, M.metal); const a = up ? .35 : -.35; cpAdd(Cyl(.0013, .0019, .015, 6), mat || M.metal, x, y + Math.sin(a) * .0065, DF + .009, Math.PI / 2 - a); cpAdd(new THREE.SphereGeometry(.0021, 8, 6), mat || M.metal, x, y + Math.sin(a) * .013, DF + .016); };
+  for (const [ty, x, y] of LSW) {
+    if (ty === 't' || ty === 'g') tog(x, y, true);
+    if (ty === 'g') { cpAdd(Box(.009, .018, .002), M.metal, x, y + .002, DF + .012, -.5); } // hinged guard, lifted
+    if (ty === 'l') { knobZ(x, y, .0058, .01, M.metal, 16); cpAdd(new THREE.CircleGeometry(.0042, 14), M.amberLens, x, y, DF + .0105); }
+    if (ty === 'b') knobZ(x, y, .0052, .011, M.dark, 14);
+    if (ty === 'k') { knobZ(x, y, .0075, .014, M.grey, 20); knobZ(x, y, .0055, .0145, M.dark, 14); }
+  }
+  for (const [x, y, , blue] of SSW) tog(x, y, true, blue ? M.paleBlue : null);
+  cpAdd(Box(.003, .016, .003), M.red, .3385, -.522, DF + .008, -.3); cpAdd(Box(.003, .016, .003), M.red, .3715, -.52, DF + .008, -.3); cpAdd(Box(.003, .016, .003), M.green, .4055, -.522, DF + .008, -.3); // cock flags
+  cpAdd(Box(.007, .085, .006), M.grey, .3725, -.573, DF + .02, 0, 0, 0, null, { uv: 4 }); // the ganged bar that sweeps the switches off
+  for (const y of [-.533, -.613]) cpAdd(Box(.012, .008, .016), M.grey, .3725, y, DF + .008);
+  for (const x of [.423, .446]) knobZ(x, -.527, .0058, .006, M.darkBrown, 16); // engine start buttons
+  cpAdd(Box(.007, .03, .006), M.metal, .44, -.493, DF + .02, 0, 0, .1); cpAdd(Box(.016, .007, .007), M.metal, .4415, -.479, DF + .022); // rudder bar adjust T-handle
   // the knurled knob on top of the centre pedestal, the pedestal, brass caps
-  cpAdd(Box(.07, .45, .07), M.grey, .291, -.72, DF + .035, 0, 0, 0, null, { uv: 4 });
-  cpAdd(Cyl(.011, .011, .028, 16), M.white, .291, -.463, DF + .025, Math.PI / 2); cpAdd(Cyl(.007, .007, .024, 10), M.knob, .291, -.463, DF + .012, Math.PI / 2);
-  for (const x of [.283, .3]) knobZ(x, -.578, .005, .006, M.brass);
+  // centre pedestal: C and T buttons, lamp box, F1/F2 fire buttons, jettison panel, A-L selector (face painted, parts 3D)
+  const PZ = DF + .07, pk = (x, y, rad, h, mat, n) => cpAdd(Cyl(rad, rad * .92, h, n || 14), mat, x, y, PZ + h / 2 + .001, Math.PI / 2);
+  cpAdd(Box(.085, .49, .07), M.grey, .291, -.715, DF + .035, 0, 0, 0, null, { uv: 4 });
+  cpAdd(new THREE.PlaneGeometry(.085, .49), M.ped, .291, -.715, PZ + .0006);
+  cpAdd(Cyl(.011, .011, .028, 16), M.metal, .291, -.463, DF + .025, Math.PI / 2); cpAdd(Cyl(.007, .007, .024, 10), M.knob, .291, -.463, DF + .012, Math.PI / 2);
+  pk(.279, -.482, .0045, .006, M.metal); pk(.303, -.482, .0055, .008, M.lampRed); pk(.291, -.494, .006, .009, M.grey, 16); // toggle, C lamp, T button
+  for (const x of [.278, .304]) { pk(x, -.619, .0105, .01, M.stripeY, 18); pk(x, -.619, .0078, .016, M.lampRed, 16); } // fire buttons
+  pk(.268, -.646, .0045, .004, M.metal); cpAdd(Box(.009, .012, .009), M.stripeY, .268, -.644, PZ + .012); // O/WING TANK JETTISON, guarded
+  pk(.291, -.645, .0065, .012, M.dark, 16); pk(.314, -.648, .0032, .004, M.metal); cpAdd(Cyl(.0013, .0019, .015, 6), M.metal, .314, -.645, PZ + .008, Math.PI / 2 - .35); // ILS VOL, ILS MASTER
+  cpAdd(Box(.026, .052, .02), M.stripe2, .291, -.673, PZ + .012); cpAdd(Box(.026, .008, .026), M.metal, .291, -.648, PZ + .016); // drop-tank jettison handle
+  pk(.291, -.735, .014, .006, M.dark, 20); cpAdd(Box(.007, .024, .012), M.metal, .291, -.735, PZ + .012); // A-L selector bar knob
+  for (const [x, y] of [[.2555, -.7], [.3265, -.7], [.2555, -.771]]) pk(x, y, .0042, .004, M.knob, 12);
   // side consoles and canopy sills
   cpAdd(Box(.16, .3, .95), M.console, DL + .07, -.6, -.2, 0, 0, 0, null, { uv: 3 });
   cpAdd(Box(.15, .3, .95), M.console, DR - .07, -.6, -.2, 0, 0, 0, null, { uv: 3 });
@@ -781,7 +878,7 @@ function buildCockpitT5() {
   lamp('oxL', -.152, -.273, .015, 0, 0xeeeeea, true); lamp('oxR', -.118, -.273, .015, 0, 0xeeeeea, true);
   lamp('ref', .07, -.181, .006, 0, 0xff9a40, true); // sight 'on' lamp
   // warning-panel captions that light up: additive glow over the painted caption
-  CAPTIONS.forEach((t, i) => { if (!/^(GEN|HYD)/.test(t)) return; const [x, y] = capPos(i);
+  CAPTIONS.forEach((t, i) => { if (!/^(GEN|HYD|OIL)/.test(t)) return; const [x, y] = capPos(i);
     const m = cpAdd(new THREE.PlaneGeometry(.021, .01), new THREE.MeshBasicMaterial({ color: /GEN/.test(t) ? 0xff9a2a : 0xff3a22, transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false }), x, y, DF + .0045, 0, 0, 0, null, { dyn: true, ro: -7 });
     m.material.vertexColors = false; cpDyn.glows[t] = m; });
   buildWindscreen();
@@ -814,8 +911,9 @@ function updateCockpitT5b(dt, stickIn) {
     cpDyn.vs += (clamp(vs, -9000, 9000) - cpDyn.vs) * Math.min(1, dt * 3);
     cpDyn.slip += (clamp(-(stickIn.r || 0) * .5, -1, 1) * (ac.onGround ? 0 : 1) - cpDyn.slip) * Math.min(1, dt * 2);
     const r1 = engineRpmN(1), r2 = engineRpmN(2);
-    if (!ac.running && ac.startT < .5) cpDyn.fuel = 24;
-    else if (r1 > 5) cpDyn.fuel = Math.max(2, cpDyn.fuel - dt * (.004 + .03 * ac.spool + (ac.reheat ? .07 : 0)));
+    if (!ac.running && ac.startT < .5) { cpDyn.fuel = 24; cpDyn.vent = 20; }
+    else if (r1 > 5) { const burn = dt * (.004 + .03 * ac.spool + (ac.reheat ? .07 : 0)); // ventral pack empties first
+      if (cpDyn.vent > 0) cpDyn.vent = Math.max(0, cpDyn.vent - burn); else cpDyn.fuel = Math.max(2, cpDyn.fuel - burn); }
   }
   cpDyn.prevF.copy(_cf); cpDyn.lastY = ac.pos.y;
   const kt = ac.v * 1.94384, ft = Math.max(0, ac.pos.y - EYE) * 3.28084, now = new Date();
@@ -823,12 +921,14 @@ function updateCockpitT5b(dt, stickIn) {
   const hrs = now.getHours() % 12 + now.getMinutes() / 60, mins = now.getMinutes() + now.getSeconds() / 60;
   const r1 = engineRpmN(1), r2 = engineRpmN(2), psi = 3.05 * clamp(Math.max(r1, r2) / 18, 0, 1) + (Math.max(r1, r2) > 18 ? .1 * Math.sin(now / 900) : 0);
   const jpt = r => r < 1 ? 15 : r < 20 ? 15 + r * 32 : 450 + (r - 20) * 3.4 + (ac.reheat ? 60 : 0);
+  const hM = Math.max(0, ac.pos.y - EYE), ramT = Math.max(216.65, 288.15 - .0065 * hM) * (1 + .2 * (ac.mach || 0) ** 2) - 273.15; // total air temperature
   const ang = {
     asiS: [SCALE.asi(ias)], vsi: [SCALE.vsi(cpDyn.vs)], g: [SCALE.g(cpDyn.g)],
     alt946: [(ft % 1000) / 1000 * 360], altS: [(ft % 10000) / 10000 * 360, (ft % 1000) / 1000 * 360],
     rpm1: [SCALE.rpm(r1)], rpm2: [SCALE.rpm(r2)], jpt1: [SCALE.jpt(jpt(r1))], jpt2: [SCALE.jpt(jpt(r2))],
     fuel1: [SCALE.fuel(cpDyn.fuel)], fuel2: [SCALE.fuel(cpDyn.fuel * .985)], psi: [SCALE.psi(psi)],
-    clock: [hrs * 30, mins * 6, now.getSeconds() * 6]
+    clock: [hrs * 30, mins * 6, now.getSeconds() * 6],
+    vent: [SCALE.vent(cpDyn.vent)], psi4: [SCALE.psi4(psi * 1.07)], ram: [SCALE.ram(ramT)]
   };
   for (const n of cpDyn.needles) { const a = ang[n.k] || ang[n.k.replace(/[12]$/, '')]; if (a) n.m.forEach((m, i) => { m.rotation.z = -a[i] * D2R; }); }
   for (const m of cpDyn.cards) m.rotation.z = ac.hdg;
@@ -858,7 +958,7 @@ function updateCockpitT5b(dt, stickIn) {
   set('ref', ac.running);
   // with power on during the start, the generator and hydraulic captions stay lit until each engine winds up
   const G_ = cpDyn.glows, pw = ac.crashed <= 0 && (ac.running || ac.startT > 0);
-  if (G_['GEN 1']) { G_['GEN 1'].visible = pw && r1 < 15; G_['GEN 2'].visible = pw && r2 < 15; G_['HYD 1'].visible = pw && r1 < 12; G_['HYD 2'].visible = pw && r2 < 12; }
+  if (G_['GEN']) { G_['GEN'].visible = pw && Math.min(r1, r2) < 15; G_['HYD 1'].visible = pw && r1 < 12; G_['HYD 2'].visible = pw && r2 < 12; G_['OIL 1'].visible = pw && r1 < 10; G_['OIL 2'].visible = pw && r2 < 10; }
 }
 function drawCounter(tex, big, small) {
   const c = tex.image, g = c.getContext('2d'), W = c.width, H = c.height;
