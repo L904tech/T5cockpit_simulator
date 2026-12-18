@@ -177,3 +177,7 @@ If the headset shows an old version, add ?v=NNNN to the address.
 
 ## 18 Dec 2026 - windscreen lowered
 - Windscreen top now 30 cm above the coaming (was 62 cm), per measurement on the real T5. Side posts lowered to match, rake slightly reduced (top 24 cm aft of base line instead of 34).
+
+## 18 Dec 2026 - three-piece windscreen and surround
+- Rebuilt buildWindscreen() from photos of the Farnborough T5: flat front panel (base 54 cm, top 70 cm wide, centred slightly left of the cockpit centreline) between two black posts that lean outwards, curved quarter panels down to the sills, top 30 cm above the coaming.
+- Black surround: canopy-front arch band over the top and sides with a rubber seal lip, two posts with brass edging strips, thin bead along the coaming. Opaque parts are static and get merged.

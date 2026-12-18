@@ -87,7 +87,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 18 Dec 17:20 (lower windscreen, 30 cm above coaming)</p>
+  <p class="attr">Version 18 Dec 17:40 (three-piece windscreen with black surround)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1971,19 +1971,59 @@ function buildWindscreen() {
       ' float e = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)); float edge = (1.0 - smoothstep(0.0, 0.05, e)) * 0.08;' +
       ' float a = 0.075 + fr * 0.45 + s + edge; gl_FragColor = vec4(mix(tint, vec3(1.0), clamp(fr * 1.2 + s * 5.0, 0.0, 0.8)), clamp(a, 0.0, 0.55)); }'
   });
-  // Top of the screen about 30 cm above the coaming (measured on the T5 at Farnborough)
-  const w = DR - DL, c = (DL + DR) / 2, top = DC + .30, zt = DF + .24, V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const arch = new THREE.CatmullRomCurve3([V(DL, DSILL, DF + .14), V(DL + .05, DC + .17, DF + .12), V(c - .26 * w, top - .03, zt - .03), V(c, top, zt), V(c + .26 * w, top - .03, zt - .03), V(DR - .05, DC + .17, DF + .12), V(DR, DSILL, DF + .14)]);
-  const bp = [V(DL, DSILL, DF + .16), V(DL, DPROF[0][1] + .012, DF - .085)];
-  for (const [x, y] of DPROF) bp.push(V(x, y + .012, DF - .085));
-  bp.push(V(DR, DPROF[DPROF.length - 1][1] + .012, DF - .085), V(DR, DSILL, DF + .16));
-  const base = new THREE.CurvePath(); for (let i = 1; i < bp.length; i++) base.add(new THREE.LineCurve3(bp[i - 1], bp[i]));
-  const NU = 48, NV = 12, P = [], UV = [], I = [];
-  const A = arch.getSpacedPoints(NU), B = base.getSpacedPoints(NU);
+  // Three-piece screen as on the T5 at Farnborough: a flat front panel between two black posts that lean outwards towards
+  // the top, curved quarter panels either side, all held by the black canopy-front arch. Top about 30 cm above the coaming.
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), w = DR - DL, c = (DL + DR) / 2 - .05 * w;
+  const top = DC + .30, zt = DF + .22, zb = DF - .07, yb = DC + .005, hb = .27, ht = .35, zs = DF + .16;
+  const TL = V(c - ht, top, zt), TR = V(c + ht, top, zt), BL = V(c - hb, yb, zb), BR = V(c + hb, yb, zb);
+  const coamY = x => { let y = DPROF[0][1]; for (let i = 1; i < DPROF.length; i++) { const [x0, y0] = DPROF[i - 1], [x1, y1] = DPROF[i]; if (x >= x0 && x <= x1) y = x1 > x0 ? y0 + (y1 - y0) * (x - x0) / (x1 - x0) : y1; } return Math.max(y, y) + .008; };
+  const sideArch = (s, T) => new THREE.CatmullRomCurve3([V(s < 0 ? DL : DR, DSILL, zs), V((s < 0 ? DL : DR) - s * .03, DC + .12, zs - .03), V(T.x + s * .1, top - .015, zt + .005), T]);
+  const sideBase = (s, B) => { const x0 = s < 0 ? DL : DR, pts = [V(x0, DSILL, zs), V(x0, coamY(x0), zb + .02)]; const n = 8; for (let k = 1; k <= n; k++) { const x = x0 + (B.x - x0) * k / n; pts.push(V(x, k === n ? B.y : coamY(x), zb + .02 * (1 - k / n))); } const cp = new THREE.CurvePath(); for (let i = 1; i < pts.length; i++) cp.add(new THREE.LineCurve3(pts[i - 1], pts[i])); return cp; };
+  const NS = 22, NC = 10, NV = 10, A = [], B = [];
+  const aL = sideArch(-1, TL).getSpacedPoints(NS), bL = sideBase(-1, BL).getSpacedPoints(NS);
+  const aR = sideArch(1, TR).getSpacedPoints(NS).reverse(), bR = sideBase(1, BR).getSpacedPoints(NS).reverse();
+  A.push(...aL); B.push(...bL);
+  for (let i = 1; i < NC; i++) { A.push(TL.clone().lerp(TR, i / NC)); B.push(BL.clone().lerp(BR, i / NC)); }
+  A.push(...aR); B.push(...bR);
+  const NU = A.length - 1, P = [], UV = [], I = [];
   for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { const p = B[i].clone().lerp(A[i], j / NV); P.push(p.x, p.y, p.z); UV.push(i / NU, j / NV); }
   for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i, b = a + NU + 1; I.push(a, a + 1, b, a + 1, b + 1, b); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I); g.computeVertexNormals();
   cpAdd(g, WSMAT, 0, 0, 0, 0, 0, 0, null, { dyn: true, ro: 45 });
+
+  // ---- surround: black arch band over the top edge, two posts, brass edge strips, thin bead along the coaming ----
+  const blk = new THREE.MeshLambertMaterial({ color: 0x141618, emissive: 0x050607 });
+  const brass = new THREE.MeshLambertMaterial({ color: 0x8f7436, emissive: 0x1a1406 });
+  const nrm = (i) => { const t = A[Math.min(i + 1, NU)].clone().sub(A[Math.max(i - 1, 0)]).normalize(), d = B[i].clone().sub(A[i]); if (d.lengthSq() < 1e-6) d.set(0, -1, 0); return new THREE.Vector3().crossVectors(t, d.normalize()).normalize(); };
+  // ribbon with thickness between rails R0 and R1 (offset along n)
+  function slab(R0, R1, N, t, mat) {
+    const pos = [], idx = [], n = R0.length, rails = [];
+    for (const [R, s] of [[R0, 1], [R1, 1], [R1, -1], [R0, -1]]) rails.push(R.map((p, i) => p.clone().addScaledVector(N[i], s * t)));
+    rails.forEach(r => r.forEach(p => pos.push(p.x, p.y, p.z)));
+    for (let k = 0; k < 4; k++) { const r0 = k * n, r1 = ((k + 1) % 4) * n; for (let i = 0; i < n - 1; i++) idx.push(r0 + i, r1 + i, r0 + i + 1, r0 + i + 1, r1 + i, r1 + i + 1); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setIndex(idx);
+    const ng = sg.toNonIndexed(); ng.computeVertexNormals(); cpAdd(ng, mat, 0, 0, 0);
+  }
+  // arch band: 6 cm deep over the top edge of the glass, 2.5 cm thick, with a rubber seal lip on the outside
+  const R0 = [], R1 = [], R2 = [], N = [];
+  for (let i = 0; i <= NU; i++) { const n = nrm(i), d = B[i].clone().sub(A[i]); const L = d.length(); d.normalize(); N.push(n); R0.push(A[i].clone().addScaledVector(d, -.015)); R1.push(A[i].clone().addScaledVector(d, Math.min(.06, L * .5))); R2.push(A[i].clone().addScaledVector(d, -.045)); }
+  slab(R0, R1, N, .013, blk);
+  slab(R2, R0, N.map(n => n.clone().multiplyScalar(-1)), .008, blk);
+  // posts between the flat front panel and the quarter panels
+  const iL = NS, iR = NS + NC;
+  for (const [i, s] of [[iL, -1], [iR, 1]]) {
+    const b = B[i], a = A[i], up = a.clone().sub(b), n = new THREE.Vector3().crossVectors(up, new THREE.Vector3(1, 0, 0)).normalize(); if (n.z < 0) n.negate();
+    const side = new THREE.Vector3().crossVectors(up, n).normalize().multiplyScalar(s < 0 ? -1 : 1);
+    const ns = Array(2).fill(n);
+    slab([b.clone().addScaledVector(side, -.022), a.clone().addScaledVector(side, -.022)], [b.clone().addScaledVector(side, .022), a.clone().addScaledVector(side, .022)], ns, .016, blk);
+    // brass edging strip on the front-panel side of each post
+    const e0 = b.clone().addScaledVector(side, -.024).addScaledVector(n, .017), e1 = a.clone().addScaledVector(side, -.024).addScaledVector(n, .017);
+    slab([e0, e1], [e0.clone().addScaledVector(side, -.008), e1.clone().addScaledVector(side, -.008)], ns, .003, brass);
+  }
+  // bead where the glass meets the coaming
+  const Q0 = [], Q1 = [], QN = [];
+  for (let i = 2; i <= NU - 2; i++) { const n = nrm(i), d = A[i].clone().sub(B[i]).normalize(); QN.push(n); Q0.push(B[i].clone()); Q1.push(B[i].clone().addScaledVector(d, .018)); }
+  slab(Q0, Q1, QN, .006, blk);
 }
 
 // Sea: the satellite tiles show the sea in patches of different shades, speckled near the coast. Two things paint it one
