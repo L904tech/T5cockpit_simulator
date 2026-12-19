@@ -87,7 +87,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 19 Dec 13:30 (real undercarriage indicator, red cockpit lighting)</p>
+  <p class="attr">Version 19 Dec 14:00 (LFS gunsight from photos, lit gyro sight marker near the Bear)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -730,6 +730,20 @@ function scopeModel(cx, cy, s) { // s = +1 for the pilot's (left) indicator, -1 
   cpAdd(Box(.03, .022, .03), M.black, cx, cy + S.r + .006, DF + .02, 0, 0, 0, null, { uv: 3 }); cpAdd(Box(.05, .008, .03), M.black, cx, cy + S.r - .002, DF + .02, 0, 0, 0, null, { uv: 3 });
   for (const [dx, dy] of [[-.083, .02], [.083, .02], [0, -.087]]) cpAdd(Cyl(.0035, .0035, .002, 10), M.dark, cx + s * dx, cy + dy, z0 + .001, P2);
 }
+function iasFaceTex() { // face of the LFS sighthead: I.A.S. HIGH / LOW range dial
+  const c = document.createElement('canvas'); c.width = 384; c.height = 256; const g = c.getContext('2d'), r = rng(88);
+  g.fillStyle = '#121314'; g.fillRect(0, 0, 384, 256); speckle(g, r, 384, 256, 2500, 'rgba(255,255,255,.04)', 'rgba(0,0,0,.2)');
+  g.fillStyle = '#e8e6de'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '600 34px Arial'; g.fillText('I.A.S.', 300, 52); g.font = '600 27px Arial'; g.fillText('HIGH', 300, 122); g.fillText('LOW', 300, 212);
+  const cx = 120, cy = 132, R = 92; g.fillStyle = '#0c0c0d'; g.beginPath(); g.arc(cx, cy, R - 8, 0, 7); g.fill();
+  g.font = '600 19px Arial'; g.fillStyle = '#e8e6de'; g.strokeStyle = '#e8e6de'; g.lineWidth = 2.5;
+  const mark = (deg, t) => { const a = deg * D2R; g.beginPath(); g.moveTo(cx + Math.sin(a) * (R - 6), cy - Math.cos(a) * (R - 6)); g.lineTo(cx + Math.sin(a) * (R + 4), cy - Math.cos(a) * (R + 4)); g.stroke();
+    if (t) { g.save(); g.translate(cx + Math.sin(a) * (R + 20), cy - Math.cos(a) * (R + 20)); g.rotate(a); g.fillText(t, 0, 0); g.restore(); } };
+  [[-90, '250'], [-60, '300'], [-37, ''], [-18, '400'], [0, ''], [22, '500']].forEach(([d, t]) => mark(d, t)); // HIGH range, upper half
+  [[-100, '500'], [-125, ''], [-162, '400'], [-182, ''], [-205, '300'], [-240, '250']].forEach(([d, t]) => mark(d, t)); // LOW range, lower half
+  for (const [x, y] of [[18, 18], [366, 18], [18, 238], [366, 238], [352, 130]]) { g.fillStyle = '#2b2d30'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.strokeStyle = '#08090a'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 5, y); g.lineTo(x + 5, y); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 function holeTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 40, 2, 32, 36, 44); gr.addColorStop(0, '#020202'); gr.addColorStop(1, '#141618'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 
 const cpMats = {};
@@ -750,7 +764,8 @@ function buildCockpitT5() {
       screen: cpMat(0xffffff, { map: screenTex() }), hole: cpMat(0xffffff, { map: holeTex() }), bar: cpMat(0xffffff, { map: lightBarTex() }),
       glass: new THREE.MeshBasicMaterial({ color: 0xcfe6e0, transparent: true, opacity: .13, depthWrite: false, side: THREE.DoubleSide }),
       stripeY: cpMat(0xffffff, { map: stripeTex('#141414', '#d9ad25') }), stripe2: cpMat(0xffffff, { map: (() => { const t = stripeTex('#141414', '#d9ad25'); t.repeat.set(2, 3); return t; })() }),
-      ped: cpMat(0xffffff, { map: pedestalTex() }), copper: cpMat(0x8c5546), copperDk: cpMat(0x5a3329), lampRed: cpMat(0x7a1d1a), amberLens: cpMat(0x6e4a1c), paleBlue: cpMat(0xa9bfc6), green: cpMat(0x3f6b4a), darkBrown: cpMat(0x4a3c35)
+      ped: cpMat(0xffffff, { map: pedestalTex() }), iasFace: cpMat(0xffffff, { map: iasFaceTex() }),
+      lens: new THREE.MeshBasicMaterial({ color: 0x9fb4b0, transparent: true, opacity: .55 }), copper: cpMat(0x8c5546), copperDk: cpMat(0x5a3329), lampRed: cpMat(0x7a1d1a), amberLens: cpMat(0x6e4a1c), paleBlue: cpMat(0xa9bfc6), green: cpMat(0x3f6b4a), darkBrown: cpMat(0x4a3c35)
     });
   }
   const M = cpMats, Box = (w, h, d) => new THREE.BoxGeometry(w, h, d), Cyl = (a, b, h, n) => new THREE.CylinderGeometry(a, b, h, n || 12);
@@ -788,12 +803,28 @@ function buildCockpitT5() {
   // small mounting block on top. The pilot's and the instructor's are identical, mirrored about the cockpit centre.
   for (const [cx, s] of SCOPES) scopeModel(cx, SCOPE_Y, s);
   // gyro gunsight on the coaming in front of the pilot, with its reflector glass
-  cpAdd(Box(.088, .075, .12), M.black, .012, -.141, DF + .064, 0, 0, 0, null, { uv: 3 });
-  cpAdd(Box(.06, .045, .004), M.dark, .012, -.135, DF + .125);
-  cpAdd(new THREE.CircleGeometry(.018, 20), M.knob, .006, -.136, DF + .128); cpAdd(Box(.026, .004, .003), M.white, .006, -.136, DF + .13, 0, 0, .3);
-  for (const s of [-1, 1]) { cpAdd(Cyl(.009, .009, .025, 12), M.knob, .012 + s * .056, -.118, DF + .1, 0, 0, Math.PI / 2); cpAdd(Cyl(.004, .004, .02, 8), M.metal, .012 + s * .04, -.1, DF + .06); }
-  cpAdd(Box(.003, .055, .003), M.metal, -.02, -.08, DF + .09, -.35); cpAdd(Box(.003, .055, .003), M.metal, .044, -.08, DF + .09, -.35);
-  const glass = cpAdd(new THREE.PlaneGeometry(.07, .058), M.glass, .012, -.075, DF + .095, -.35, 0, 0, null, { dyn: true, ro: 20 });
+  // LFS sighthead Type 2 Mk 6, from the owner's photos: black box with the I.A.S. HIGH/LOW range dial on the face towards
+  // the pilot, the collimating lens on top, and the reflector glass hinged at the forward edge of the lens, leaning back
+  // towards the pilot, with a U-shaped cut-out in its top edge
+  { const SX = .012, yT = -.104, zR = DF + .124, zF = DF + .004;
+    cpAdd(Box(.082, .07, zR - zF), M.black, SX, yT - .035, (zR + zF) / 2, 0, 0, 0, null, { uv: 3 });
+    cpAdd(Box(.09, .062, .006), M.black, SX, yT - .034, zR + .003, 0, 0, 0, null, { uv: 3 }); // face plate
+    cpAdd(new THREE.PlaneGeometry(.086, .058), M.iasFace, SX, yT - .034, zR + .0062);
+    const kx = SX - .014, ky = yT - .036; knobZ(kx, ky, .019, .003, M.knob, 24); cpAdd(Box(.007, .034, .008), M.knob, kx, ky, zR + .01, 0, 0, -.35);
+    cpAdd(Cyl(.0055, .0055, .012, 14), M.knob, kx, ky, zR + .012, Math.PI / 2); cpAdd(Cyl(.0018, .0018, .014, 8), M.metal, kx, ky, zR + .013, Math.PI / 2);
+    cpAdd(Box(.003, .02, .002), M.white, kx - Math.sin(-.35) * .008, ky + .009, zR + .0145, 0, 0, -.35); // white index on the knob
+    cpAdd(Box(.074, .006, .052), M.black, SX, yT + .003, DF + .062, 0, 0, 0, null, { uv: 3 }); // lens surround
+    cpAdd(new THREE.CircleGeometry(.023, 28), M.lens, SX, yT + .0062, DF + .062, -Math.PI / 2);
+    cpAdd(Box(.03, .006, .006), M.black, SX, yT + .006, DF + .022);
+    for (const s of [-1, 1]) { cpAdd(Cyl(.0055, .0055, .01, 12), M.knob, SX + s * .045, yT + .008, DF + .028, 0, 0, Math.PI / 2); cpAdd(Box(.006, .02, .01), M.black, SX + s * .039, yT + .008, DF + .03, .7); }
+    cpAdd(Box(.003, .008, .007), M.black, SX - .03, yT + .009, zR - .012); // screw clamp at the rear of the lens
+    // reflector glass: 6.5 x 8 cm, U-notch in the top edge, hinged at the bottom and leaning back 40 degrees
+    const gw = .065, gh = .08, sh = new THREE.Shape(); sh.moveTo(-gw / 2, 0); sh.lineTo(gw / 2, 0); sh.lineTo(gw / 2, gh); sh.lineTo(.013, gh);
+    sh.bezierCurveTo(.011, gh - .022, -.011, gh - .022, -.013, gh); sh.lineTo(-gw / 2, gh); sh.closePath();
+    var glass = cpAdd(new THREE.ShapeGeometry(sh, 12), M.glass, SX, yT + .009, DF + .028, -.7, 0, 0, null, { dyn: true, ro: 20 });
+    // dark frame strip along the bottom of the glass
+    cpAdd(Box(gw + .006, .007, .006), M.black, SX, yT + .011, DF + .029, -.7);
+    cpDyn.sightGlass = glass; }
   cpAdd(Box(.03, .025, .03), M.red, .075, -.112, DF + .085); cpAdd(Cyl(.011, .011, .012, 14), M.metal, .1, -.112, DF + .1, Math.PI / 2); cpAdd(Cyl(.007, .007, .014, 10), M.red, .1, -.112, DF + .101, Math.PI / 2);
   // rubber boots over the right of the coaming removed at the owner's request (not instruments); smaller hood further right
 
@@ -2216,6 +2247,41 @@ function seaEven(m, b) {
   m.customProgramCacheKey = () => 'sea-even2'; return m;
 }
 
+// ---- lit gyro gunsight marker: collimated (drawn 30 m ahead along the line from the eye through the reflector glass, so
+// it sits on the target, not on the glass), lit when the Bear is within 9 km, and gyro-stabilised: it lags and leads
+// with the turn so the marker drifts down and into a hard turn the way the real one does
+var GSR = null;
+function gunsightReticle() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
+  g.translate(256, 128); g.strokeStyle = g.fillStyle = '#fff4dc'; g.lineCap = 'round'; g.shadowColor = 'rgba(255,170,80,.95)';
+  const pass = (blur, lw) => { g.shadowBlur = blur; g.lineWidth = lw;
+    const arc = (r, a0, a1) => { g.beginPath(); g.arc(0, 0, r, a0 * D2R, a1 * D2R); g.stroke(); };
+    arc(92, -150, -30); arc(92, 30, 150); arc(92, 160, 200); arc(92, -20, 20); // broken outer ring
+    arc(52, 145, 215); arc(52, -35, 35); arc(28, 140, 220); arc(28, -40, 40); // inner brackets
+    g.beginPath(); g.moveTo(-246, 0); g.lineTo(-168, 0); g.moveTo(168, 0); g.lineTo(246, 0); g.stroke(); // wings
+    g.beginPath(); g.arc(0, 0, 7, 0, 7); g.fill(); };
+  pass(22, 9); pass(6, 7);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(11, 5.5), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false }));
+  m.renderOrder = 60; m.frustumCulled = false; cockpit.add(m);
+  return { m, q: ac.q.clone(), lead: new THREE.Vector2(), p: new THREE.Vector3(), d: new THREE.Vector3(), z: new THREE.Vector3(0, 0, 1), e: new THREE.Euler() };
+}
+function gunsightUpdate(dist, dt) {
+  if (!GSR) GSR = gunsightReticle();
+  const S = GSR, gl = typeof cpDyn !== 'undefined' && cpDyn.sightGlass;
+  const want = gl && ac.running && ac.crashed <= 0 && !ac.onGround && dist < 9000 ? 1 : 0;
+  S.m.material.opacity += (want * .95 - S.m.material.opacity) * Math.min(1, dt * 3); S.m.visible = S.m.material.opacity > .01;
+  if (dt > 0) { // body rates from the change in attitude; the marker leads by about half a second's worth of turn
+    const dq = S.q.clone().invert().multiply(ac.q); S.e.setFromQuaternion(dq, 'YXZ'); S.q.copy(ac.q);
+    const pr = clamp(S.e.x / dt, -1, 1), yr = clamp(S.e.y / dt, -1, 1), k = Math.min(1, dt * 2.5);
+    S.lead.x += (clamp(-yr * .5, -.07, .07) - S.lead.x) * k; S.lead.y += (clamp(-pr * .5, -.09, .03) - S.lead.y) * k;
+  }
+  if (!S.m.visible) return;
+  gl.getWorldPosition(S.p); cockpit.worldToLocal(S.p); S.p.y += .03; // centre of the glass
+  S.d.copy(S.p).normalize(); S.d.applyAxisAngle(new THREE.Vector3(0, 1, 0), S.lead.x); S.d.y += S.lead.y; S.d.normalize();
+  S.m.position.copy(S.d).multiplyScalar(30); S.m.quaternion.setFromUnitVectors(S.z, S.d.clone().negate());
+}
+
 // ---- the Bear: a Tu-95 loitering in a racetrack 25 miles off Scarborough at 30,000 ft ----
 var BEAR = null, INTC = null;
 const BEAR_ON = new URLSearchParams(location.search).get('bear') !== '0';
@@ -2334,6 +2400,7 @@ function updateIntercept(dt, t) {
   _be.set(0, -B.hdg, -B.bank); B.grp.quaternion.setFromEuler(_be);
   // props (only worth turning when near)
   const dist = B.grp.position.distanceTo(ac.pos);
+  gunsightUpdate(dist, dt);
   B.dot.visible = dist > 2500 && dist < 45000; B.dot.material.opacity = clamp(1.1 - dist / 45000, 0, .8); B.blades.visible = dist < 6000;
   if (B.blades.visible) {
     B.spin += dt * 2.3 * Math.PI * 2;
