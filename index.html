@@ -87,7 +87,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 19 Dec 13:00 (radar indicators lower, shallow hoods)</p>
+  <p class="attr">Version 19 Dec 13:30 (real undercarriage indicator, red cockpit lighting)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -203,6 +203,7 @@ const CPQ = /OculusBrowser|Quest/i.test(navigator.userAgent);
 const CPLITE = typeof LITE !== 'undefined' ? LITE : 0;
 const DF = -0.75, DL = -0.40, DR = 0.95, DC = -0.12, DSILL = -0.30, DBK = 0.55;
 const CP = { PB: -0.62, seatX: 0.58 };
+const UCI = [-.252, -.296], UCI_RED = [[-.012, .018], [0, .0215], [.012, .018]], UCI_GRN = [[-.0215, -.006, .0055, .016], [.0215, -.006, .0055, .016], [0, -.0255, .016, .005]];
 // radar indicators: drum radius r, depth d; hood outer w x h, depth hd, offset hx (inboard) / hy; screen sw x sh
 const SCOPE = { r: .095, d: .06, w: .15, h: .128, hd: .02, hx: .005, hy: -.008, sw: .118, sh: .102 }, SCOPE_Y = -.15;
 const SCOPES = [[-.13, 1], [(DL + DR) / 2 * 2 + .13, -1]]; // pilot's (top left) and its mirror image for the instructor
@@ -483,7 +484,19 @@ function drawPanelTexture() {
   rect(.249, -.465, .334, -.62, '#3a4249');
   // gear indicator, fire and reheat lamp housings, labels
   plate(-.282, -.262, -.222, -.33, '#2a2e31', { screws: false, chips: CHIP_BLACK });
-  text('U/C', -.252, -.267, .0034); for (const [x, y] of [[-.252, -.282], [-.267, -.31], [-.237, -.31]]) { rect(x - .009, y + .009, x + .009, y - .009, '#151617'); text('UP', x, y, .0035, '#5a2a22', 'center', 700); }
+  { // undercarriage indicator, from the owner's photo: round black face, three red UNLOCKED lamps across the top,
+    // green P and S slots either side, green LOCKED DOWN slot at the bottom, NIGHT/DAY dimmer knob in the middle
+    const [ux, uy] = UCI, uR = .031, cx = X(ux), cy = Y(uy);
+    g.fillStyle = '#0b0b0c'; g.beginPath(); g.arc(cx, cy, K(uR * 1.12), 0, 7); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = K(.001); g.beginPath(); g.arc(cx, cy, K(uR * 1.1), 3.5, 5.4); g.stroke();
+    g.fillStyle = '#161719'; g.beginPath(); g.arc(cx, cy, K(uR), 0, 7); g.fill();
+    const t2 = (t, dx, dy, s) => text(t, ux + dx, uy + dy, s, '#e8e5dc', 'center', 700);
+    g.save(); g.translate(cx, cy); g.font = F(.0028, 700); g.fillStyle = '#e8e5dc'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    [...'UNDERCARRIAGE'].forEach((ch, i) => { const a = (-38 + i * 6.3) * D2R; g.save(); g.rotate(a); g.fillText(ch, 0, -K(uR * .86)); g.restore(); }); g.restore();
+    t2('UNLOCKED', 0, .0105, .0038); t2('NIGHT', -.0095, .004, .0031); t2('DAY', .0105, .004, .0031); t2('P', -.0215, .005, .0055); t2('S', .0215, .005, .0055); t2('LOCKED DOWN', 0, -.0205, .0032);
+    for (const [dx, dy] of UCI_RED) { g.fillStyle = '#2c2c2e'; g.beginPath(); g.arc(X(ux + dx), Y(uy + dy), K(.0042), 0, 7); g.fill(); }
+    for (const [dx, dy, w, h] of UCI_GRN) { g.fillStyle = '#2c2c2e'; g.fillRect(X(ux + dx - w / 2 - .0012), Y(uy + dy + h / 2 + .0012), K(w + .0024), K(h + .0024)); }
+  }
   text('FIRE', -.31, -.405, .0036); text('REHEAT', -.161, -.302, .0032);
   for (const x of [-.33, -.29]) rect(x - .017, -.408, x + .017, -.426, '#1b1a19');
   for (const x of [-.19, -.132]) rect(x - .013, -.2965, x + .013, -.308, '#1b1a19');
@@ -903,9 +916,20 @@ function buildCockpitT5() {
     cpDyn.radar = SCOPES.map(([cx, s]) => cpAdd(new THREE.PlaneGeometry(SCOPE.sw, SCOPE.sh), m, cx + s * SCOPE.hx, SCOPE_Y + SCOPE.hy, DF + SCOPE.d + .0025, 0, 0, 0, null, { dyn: true, ro: -8 })); }
   cpDyn.flag = cpAdd(new THREE.CircleGeometry(.0028, 16), cpMat(0xd9781e), STRIP.x0 + .425 * (STRIP.x1 - STRIP.x0), -.1455, DF + .005, 0, 0, 0, null, { dyn: true, ro: -7 });
   // lamps
-  const lamp = (key, x, y, w, h, on, round) => { const m = cpAdd(round ? new THREE.CircleGeometry(w / 2, 14) : new THREE.PlaneGeometry(w, h), cpMat(0x222222), x, y, DF + .005, 0, 0, 0, null, { dyn: true, ro: -9 }); cpDyn.lamps[key] = { m, on: new THREE.Color(on), off: new THREE.Color(0x2a2522) }; };
+  const lamp = (key, x, y, w, h, on, round, off) => { const m = cpAdd(round ? new THREE.CircleGeometry(w / 2, 14) : new THREE.PlaneGeometry(w, h), cpMat(0x222222), x, y, DF + .005, 0, 0, 0, null, { dyn: true, ro: -9 }); cpDyn.lamps[key] = { m, on: new THREE.Color(on), off: new THREE.Color(off || 0x2a2522) }; };
   lamp('rh1', -.19, -.302, .022, .0095, 0xff7a1a); lamp('rh2', -.132, -.302, .022, .0095, 0xff7a1a);
-  lamp('gN', -.252, -.282, .014, .014, 0x37ff4a); lamp('gL', -.267, -.31, .014, .014, 0x37ff4a); lamp('gR', -.237, -.31, .014, .014, 0x37ff4a);
+  UCI_GRN.forEach(([dx, dy, w, h], i) => lamp(['gL', 'gR', 'gN'][i], UCI[0] + dx, UCI[1] + dy, w, h, 0x3cff5a, false, 0x1c2b22));
+  UCI_RED.forEach(([dx, dy], i) => lamp('uR' + i, UCI[0] + dx, UCI[1] + dy, .0062, 0, 0xff2a1c, true, 0x3a1614));
+  knobZ(UCI[0], UCI[1] - .003, .0065, .008, M.knob, 16); knobZ(UCI[0], UCI[1] - .003, .0035, .014, M.knob, 10); cpAdd(Box(.012, .003, .002), M.knob, UCI[0], UCI[1] - .003, DF + .015, 0, 0, .3, null, { dyn: true }); // NIGHT/DAY knob
+  // red cockpit lighting (the instrument pillar lights and floods in the owner's photos): soft additive glows over
+  // the panels, lit whenever there is electrical power
+  { const c = document.createElement('canvas'); c.width = c.height = 128; const gg = c.getContext('2d'), gr = gg.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.45, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); gg.fillStyle = gr; gg.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c); cpDyn.red = [];
+    for (const [x, y, w, h, o] of [[-.12, -.36, .42, .26, .32], [-.3, -.32, .2, .22, .26], [.1, -.27, .14, .2, .3], [.27, -.27, .3, .2, .16], [.45, -.27, .12, .22, .26], [.6, -.33, .3, .26, .3],
+      [.18, -.53, .17, .16, .34], [.39, -.55, .14, .14, .3], [.29, -.55, .07, .16, .22], [.83, -.38, .22, .2, .22]]) {
+      const m = cpAdd(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, color: 0xff1a10, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false }), x, y, DF + .012, 0, 0, 0, null, { dyn: true, ro: -4 });
+      m.userData.o = o; cpDyn.red.push(m); } }
   lamp('f1', -.33, -.417, .03, .015, 0xff2a20); lamp('f2', -.29, -.417, .03, .015, 0xff2a20);
   lamp('oxL', -.152, -.273, .015, 0, 0xeeeeea, true); lamp('oxR', -.118, -.273, .015, 0, 0xeeeeea, true);
   lamp('ref', .07, -.181, .006, 0, 0xff9a40, true); // sight 'on' lamp
@@ -984,7 +1008,11 @@ function updateCockpitT5b(dt, stickIn) {
   if (cpDyn.ball) cpDyn.ball.position.x = cpDyn.ballX + cpDyn.slip * cpDyn.ballR * .36;
   const L = cpDyn.lamps, set = (k, on) => { if (L[k]) L[k].m.material.color.copy(on ? L[k].on : L[k].off); };
   const rhOn = ac.reheat && ac.running; set('rh1', rhOn); set('rh2', rhOn);
-  const gear = ac.onGround || (kt < 250 && ft < 1500); for (const k of ['gN', 'gL', 'gR']) set(k, gear);
+  const gear = ac.onGround || (kt < 250 && ft < 1500);
+  if (cpDyn.gearPrev !== undefined && gear !== cpDyn.gearPrev) cpDyn.gearT = 6; // gear travelling: reds on, greens out
+  cpDyn.gearPrev = gear; cpDyn.gearT = Math.max(0, (cpDyn.gearT || 0) - dt); const travel = cpDyn.gearT > 0;
+  for (const k of ['gN', 'gL', 'gR']) set(k, gear && !travel); for (const k of ['uR0', 'uR1', 'uR2']) set(k, travel);
+  if (cpDyn.red) { const on = ac.crashed <= 0 && (ac.running || ac.startT > 0); for (const m of cpDyn.red) m.visible = on; }
   set('f1', false); set('f2', false);
   const breath = (now / 1000) % 4 < 1.6; set('oxL', breath); set('oxR', breath);
   set('ref', ac.running);
@@ -2460,7 +2488,7 @@ function radarScene(g, N, dt) {
 AFRM = { grp: new THREE.Group() }; cockpit.add(AFRM.grp); fitAirframe();
 INTC = { phase: 'idle', t0: 0, next: 0, gciText: null }; showGci('');
 try { BEAR = buildBear(); } catch (e) { console.error(e); BEAR = null; }
-window.T5x = { get BEAR() { return BEAR; }, get INTC() { return INTC; }, AFRM, bearPath, cockpit, renderer };
+window.T5x = { get ac() { return ac; }, get BEAR() { return BEAR; }, get INTC() { return INTC; }, AFRM, bearPath, cockpit, renderer };
 
 /* ================= aircraft ================= */
 const ac = { q: new THREE.Quaternion(), pos: new THREE.Vector3(), hdg: 0, pitch: 0, bank: 0, v: 0, thr: 0, spool: 0, reheat: false, onGround: true, crashed: 0, running: false, startT: 0 };

@@ -202,3 +202,8 @@ If the headset shows an old version, add ?v=NNNN to the address.
 ## 19 Dec 2026 - radar indicators lowered, shallow hoods
 - SCOPE_Y back to -0.15 so the drums sit down into the coaming as in the owner's photo from the seat; hood depth 5 cm -> 2 cm.
 - Coaming shroud segments are now cut away where each indicator sits (SCOPES), with a black lip curving round under each drum.
+
+## 19 Dec 2026 - undercarriage indicator and red cockpit lighting
+- U/C indicator redrawn from the owner's photo (UCI): round black face, UNDERCARRIAGE round the top, three red UNLOCKED lamps, green P and S slots, green LOCKED DOWN slot, NIGHT/DAY knob. Greens when down and locked; for 6 s after the gear state changes the reds light and the greens go out (gear travelling).
+- Red cockpit lighting: soft additive red glows (cpDyn.red) over the pupil's and instructor's gauges, centre panel, lower switch panel, starter panel and pedestal, lit whenever there is electrical power.
+- T5x.ac exposed for testing.
