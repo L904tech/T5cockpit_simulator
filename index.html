@@ -87,7 +87,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 19 Dec 12:40 (radar indicators from real photos, both sides identical)</p>
+  <p class="attr">Version 19 Dec 13:00 (radar indicators lower, shallow hoods)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -204,7 +204,7 @@ const CPLITE = typeof LITE !== 'undefined' ? LITE : 0;
 const DF = -0.75, DL = -0.40, DR = 0.95, DC = -0.12, DSILL = -0.30, DBK = 0.55;
 const CP = { PB: -0.62, seatX: 0.58 };
 // radar indicators: drum radius r, depth d; hood outer w x h, depth hd, offset hx (inboard) / hy; screen sw x sh
-const SCOPE = { r: .095, d: .06, w: .15, h: .128, hd: .05, hx: .005, hy: -.008, sw: .118, sh: .102 }, SCOPE_Y = -.09;
+const SCOPE = { r: .095, d: .06, w: .15, h: .128, hd: .02, hx: .005, hy: -.008, sw: .118, sh: .102 }, SCOPE_Y = -.15;
 const SCOPES = [[-.13, 1], [(DL + DR) / 2 * 2 + .13, -1]]; // pilot's (top left) and its mirror image for the instructor
 const DPROF = [[-.40, -.25], [-.1705, -.25], [-.1165, -.18], [.0725, -.18], [.1265, -.12], [.4235, -.12], [.4775, -.18], [.6665, -.18], [.7205, -.25], [.95, -.25]];
 const cpRoot = new THREE.Group(); cockpit.add(cpRoot);
@@ -706,7 +706,8 @@ function scopeModel(cx, cy, s) { // s = +1 for the pilot's (left) indicator, -1 
   for (const [w, h, x, y] of [[S.w - 2 * t, (S.h - S.sh) / 2 - t, 0, (S.sh + S.h) / 4], [S.w - 2 * t, (S.h - S.sh) / 2 - t, 0, -(S.sh + S.h) / 4], [(S.w - S.sw) / 2 - t, S.sh, -(S.sw + S.w) / 4, 0], [(S.w - S.sw) / 2 - t, S.sh, (S.sw + S.w) / 4, 0]])
     cpAdd(Box(w, h, .003), M.darker, hx + x, hy + y, z0 + .0045);
   cpAdd(new THREE.PlaneGeometry(S.sw, S.sh), M.screen, hx, hy, z0 + .0015);
-  cpAdd(Box(.003, .022, .02), M.metal, hx - s * (S.w / 2 - t - .0015), hy - .012, z0 + .022); // small aluminium plate on the outboard wall
+  cpAdd(Box(.003, .02, .014), M.metal, hx - s * (S.w / 2 - t - .0015), hy - .012, z0 + .01); // small aluminium plate on the outboard wall
+  cpAdd(new THREE.TorusGeometry(S.r + .007, .007, 6, 24, Math.PI), M.black, cx, cy, DF + .035, 0, 0, Math.PI, null, { uv: 3 }); // coaming lip curving round under the drum
   // copper knurled knob on a short stem at the upper outboard edge, angled outwards
   const a = s * 0.78, kx = cx - Math.sin(a) * (S.r + .004), ky = cy + Math.cos(a) * (S.r + .004);
   const knob = new THREE.Group(); knob.position.set(kx, ky, z0 - .022); knob.rotation.set(-.35, 0, a); cpRoot.add(knob); knob.userData.merge = true;
@@ -752,8 +753,11 @@ function buildCockpitT5() {
   // coaming: worn black shroud along the top of the panels, deeper and padded over the centre
   for (let i = 1; i < DPROF.length; i++) {
     // kept shallow over the centre so the shroud doesn't hide the top of the strip-speed window from the pilot's eye
-    const [x0, y0] = DPROF[i - 1], [x1, y1] = DPROF[i], len = Math.hypot(x1 - x0, y1 - y0), d = i === 5 ? .06 : .085;
-    cpAdd(Box(len + .006, .014, d + .1), M.black, (x0 + x1) / 2, (y0 + y1) / 2 + .005, DF + d / 2 - .05, 0, 0, Math.atan2(y1 - y0, x1 - x0), null, { uv: 3 });
+    const [X0, Y0] = DPROF[i - 1], [X1, Y1] = DPROF[i], d = i === 5 ? .06 : .085, yAt = x => Y0 + (Y1 - Y0) * (x - X0) / (X1 - X0);
+    let pieces = [[X0, X1]]; // cut away where the radar indicators sit down into the coaming
+    for (const [cx] of SCOPES) { const a = cx - SCOPE.r - .004, b = cx + SCOPE.r + .004; pieces = pieces.flatMap(([p, q]) => [[p, Math.min(q, a)], [Math.max(p, b), q]].filter(([u, v]) => v - u > .002)); }
+    for (const [x0, x1] of pieces) { const y0 = yAt(x0), y1 = yAt(x1), len = Math.hypot(x1 - x0, y1 - y0);
+      cpAdd(Box(len + .006, .014, d + .1), M.black, (x0 + x1) / 2, (y0 + y1) / 2 + .005, DF + d / 2 - .05, 0, 0, Math.atan2(y1 - y0, x1 - x0), null, { uv: 3 }); }
   }
   cpAdd(Cyl(.012, .012, .3, 10), M.black, .275, -.105, DF - .03, 0, 0, Math.PI / 2, null, { uv: 3 }); // padded roll along the top, beyond the lights
   cpAdd(Box(.17, .022, .026), M.bar, .23, -.103, DF + .022); // tank lights sitting on the shroud

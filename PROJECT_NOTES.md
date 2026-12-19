@@ -198,3 +198,7 @@ If the headset shows an old version, add ?v=NNNN to the address.
 - New scopeModel(cx, cy, s): black crackle drum (r 9.5 cm, 6 cm deep) tapering back into the coaming, rounded front edge and seam band, square open hood (15 x 12.8 cm, 5 cm deep) offset slightly inboard and down, dark inner bezel, screen 11.8 x 10.2 cm, small aluminium plate on the outboard hood wall, copper knurled knob on a stem at the upper outboard edge angled outwards, mounting block on top, face screws.
 - Pilot's and instructor's indicators are identical and mirrored about the cockpit centre (SCOPES: x -0.13 and 0.68), both sitting on top of the coaming (SCOPE_Y -0.09). The old square instructor's box is gone; the radar picture shows on both (cpDyn.radar from SCOPES).
 - Instructor's flight instruments moved down/left to clear the new indicator.
+
+## 19 Dec 2026 - radar indicators lowered, shallow hoods
+- SCOPE_Y back to -0.15 so the drums sit down into the coaming as in the owner's photo from the seat; hood depth 5 cm -> 2 cm.
+- Coaming shroud segments are now cut away where each indicator sits (SCOPES), with a black lip curving round under each drum.
