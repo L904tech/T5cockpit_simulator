@@ -87,7 +87,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 19 Dec 15:00 (control sticks modelled on the real grips)</p>
+  <p class="attr">Version 19 Dec 16:00 (throttles, consoles, g-meter, compass, instructor panel, lower-left panel)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -203,7 +203,7 @@ const CPQ = /OculusBrowser|Quest/i.test(navigator.userAgent);
 const CPLITE = typeof LITE !== 'undefined' ? LITE : 0;
 const DF = -0.75, DL = -0.40, DR = 0.95, DC = -0.12, DSILL = -0.30, DBK = 0.55;
 const CP = { PB: -0.62, seatX: 0.58 };
-const UCI = [-.252, -.296], UCI_RED = [[-.012, .018], [0, .0215], [.012, .018]], UCI_GRN = [[-.0215, -.006, .0055, .016], [.0215, -.006, .0055, .016], [0, -.0255, .016, .005]];
+const UCI2 = [.845, -.352], UCI = [-.252, -.296], UCI_RED = [[-.012, .018], [0, .0215], [.012, .018]], UCI_GRN = [[-.0215, -.006, .0055, .016], [.0215, -.006, .0055, .016], [0, -.0255, .016, .005]];
 // radar indicators: drum radius r, depth d; hood outer w x h, depth hd, offset hx (inboard) / hy; screen sw x sh
 const SCOPE = { r: .095, d: .06, w: .15, h: .128, hd: .02, hx: .005, hy: -.008, sw: .118, sh: .102 }, SCOPE_Y = -.15;
 const SCOPES = [[-.13, 1], [(DL + DR) / 2 * 2 + .13, -1]]; // pilot's (top left) and its mirror image for the instructor
@@ -339,8 +339,9 @@ const SCALE = {
   fuel: v => -135 + 270 * clamp(v, 0, 30) / 30,
   psi: v => -120 + 240 * clamp(v, 0, 5) / 5,
   g: v => -135 + 270 * clamp((v + 4) / 12, 0, 1),
-  temp: v => -120 + 240 * clamp((v + 50) / 200, 0, 1),
-  ram: v => -135 + 270 * clamp(v, 0, 150) / 150, vent: v => -135 + 270 * clamp(v, 0, 22) / 22, psi4: v => -120 + 240 * clamp(v, 0, 4) / 4
+  temp: v => -120 + 240 * clamp((v + 50) / 200, 0, 1), gm: v => -150 + 300 * clamp((v + 4) / 14, 0, 1),
+  ram: v => -135 + 270 * clamp(v, 0, 150) / 150, cabalt: v => -150 + 300 * clamp(v, 0, 50) / 50, oxyc: v => -120 + 240 * clamp(v, 0, 150) / 150,
+  volt: v => -110 + 130 * clamp((v - 15) / 20, 0, 1), hyd6: v => -135 + 270 * clamp(v, 0, 6) / 6, vent: v => -135 + 270 * clamp(v, 0, 22) / 22, psi4: v => -120 + 240 * clamp(v, 0, 4) / 4
 };
 // strip-speed indicator: where a speed sits along the window (0..1), read off the photos
 const IAS_PTS = [[0, .015], [100, .06], [150, .18], [200, .29], [300, .46], [400, .62], [500, .75], [600, .87], [700, .975]];
@@ -372,9 +373,11 @@ const GAUGES = [
   // instructor's side
   // (moved down clear of the instructor's radar indicator, which now mirrors the pilot's on the coaming)
   { k: 'asiS', x: .52, y: -.28, r: .022 }, { k: 'aiS', x: .576, y: -.288, r: .03 }, { k: 'altS', x: .52, y: -.34, r: .022 },
-  { k: 'vsi', x: .576, y: -.352, r: .021 }, { k: 'hdgS', x: .636, y: -.32, r: .027 }, { k: 'psi', x: .636, y: -.385, r: .017, t: 'HYD 1' }, { k: 'psi', x: .68, y: -.385, r: .017, t: 'HYD 2' },
+  { k: 'vsi', x: .576, y: -.352, r: .021 }, { k: 'hdgS', x: .636, y: -.32, r: .027 }, { k: 'psi', x: .658, y: -.385, r: .017, t: 'SERVICES' },
   { k: 'rpm1', x: .52, y: -.4, r: .019 }, { k: 'rpm2', x: .576, y: -.405, r: .019 },
-  { k: 'fuel1', x: .775, y: -.29, r: .021 }, { k: 'fuel2', x: .83, y: -.29, r: .021 }, { k: 'clock', x: .89, y: -.29, r: .021 }
+  // instructor's right-hand panel, from the photos: cabin altimeter, two oxygen converter gauges, voltmeter, hydraulics
+  { k: 'cabalt', x: .79, y: -.29, r: .02 }, { k: 'oxyc', x: .735, y: -.352, r: .02 }, { k: 'oxyc', x: .787, y: -.352, r: .02 },
+  { k: 'volt', x: .9, y: -.352, r: .019 }, { k: 'hyd6', x: .5, y: -.235, r: .019 }, { k: 'clock', x: .905, y: -.29, r: .018 }
 ];
 const CAPTIONS = ['OIL 1', 'OIL 2', 'FUEL 1', 'FUEL 2', 'TTC 1', 'TTC 2', 'TURB', 'A.C.', 'HYD 1', 'HYD 2', 'CAN', 'GEN', '', 'ICE', 'PUMP P', 'PUMP S']; // as on the real panel
 // lower switch panel to the right of the pupil's stick (15 x 25 cm on the aircraft, squeezed into the space here):
@@ -461,7 +464,8 @@ function drawPanelTexture() {
   text('ARMAMENT', .4485, -.3405, .0038); text('SELECT', .4485, -.345, .0038);
   text('OFF', .435, -.351, .0034, '#e6e3da', 'center', 700); text('RB', .433, -.366, .0034, '#e6e3da', 'center', 700); text('GUNS', .4625, -.351, .0032, '#e6e3da', 'center', 700); text('GW', .464, -.366, .0034, '#e6e3da', 'center', 700);
   plate(.376, -.385, .487, -.43, '#4a545d', { wear: 1.6 });
-  ['SAFE', 'SIGHT', 'CAMERA', 'IRS'].forEach((t, i) => text(t, .39 + i * .025, -.42, .0034));
+  [['ARMED', 'SAFE'], ['PAIRS', 'SINGLES'], ['ON', 'CAMERA'], ['DULL', 'BRIGHT']].forEach(([a, b], i) => { text(a, .39 + i * .025, -.392, .003); text(b, .39 + i * .025, -.42, .003); });
+  text('G.W. FIRE RESET', .4375, -.387, .0026);
   // UHF controller and the autopilot controller (black panels), placard card
   plate(.054, -.353, .206, -.435, '#141517', { chips: CHIP_BLACK, wear: 1.5 });
   text('U', .061, -.39, .0055, '#e2e0d8', 'center', 700); text('H', .061, -.398, .0055, '#e2e0d8', 'center', 700); text('F', .061, -.406, .0055, '#e2e0d8', 'center', 700);
@@ -486,7 +490,7 @@ function drawPanelTexture() {
   plate(-.282, -.262, -.222, -.33, '#2a2e31', { screws: false, chips: CHIP_BLACK });
   { // undercarriage indicator, from the owner's photo: round black face, three red UNLOCKED lamps across the top,
     // green P and S slots either side, green LOCKED DOWN slot at the bottom, NIGHT/DAY dimmer knob in the middle
-    const [ux, uy] = UCI, uR = .031, cx = X(ux), cy = Y(uy);
+    for (const [ux, uy] of [UCI, UCI2]) { const uR = .031, cx = X(ux), cy = Y(uy);
     g.fillStyle = '#0b0b0c'; g.beginPath(); g.arc(cx, cy, K(uR * 1.12), 0, 7); g.fill();
     g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = K(.001); g.beginPath(); g.arc(cx, cy, K(uR * 1.1), 3.5, 5.4); g.stroke();
     g.fillStyle = '#161719'; g.beginPath(); g.arc(cx, cy, K(uR), 0, 7); g.fill();
@@ -496,7 +500,7 @@ function drawPanelTexture() {
     t2('UNLOCKED', 0, .0105, .0038); t2('NIGHT', -.0095, .004, .0031); t2('DAY', .0105, .004, .0031); t2('P', -.0215, .005, .0055); t2('S', .0215, .005, .0055); t2('LOCKED DOWN', 0, -.0205, .0032);
     for (const [dx, dy] of UCI_RED) { g.fillStyle = '#2c2c2e'; g.beginPath(); g.arc(X(ux + dx), Y(uy + dy), K(.0042), 0, 7); g.fill(); }
     for (const [dx, dy, w, h] of UCI_GRN) { g.fillStyle = '#2c2c2e'; g.fillRect(X(ux + dx - w / 2 - .0012), Y(uy + dy + h / 2 + .0012), K(w + .0024), K(h + .0024)); }
-  }
+  } }
   text('FIRE', -.31, -.405, .0036); text('REHEAT', -.161, -.302, .0032);
   for (const x of [-.33, -.29]) rect(x - .017, -.408, x + .017, -.426, '#1b1a19');
   for (const x of [-.19, -.132]) rect(x - .013, -.2965, x + .013, -.308, '#1b1a19');
@@ -506,7 +510,17 @@ function drawPanelTexture() {
   text('RAM AIR TEMP', -.096, -.418, .0029); text('VENTRAL', -.044, -.418, .0029); text('PRESSURE', .007, -.418, .0029);
   // knob and switch panels below (painted detail; the bigger knobs are 3D)
   const switchRow = (x0, y, n, dx, lbls) => { for (let i = 0; i < n; i++) { const x = x0 + i * dx; g.fillStyle = '#1b1d1f'; g.beginPath(); g.arc(X(x), Y(y), K(.0045), 0, 7); g.fill(); g.fillStyle = '#7e8488'; g.beginPath(); g.arc(X(x), Y(y), K(.0028), 0, 7); g.fill(); if (lbls) text(lbls[i % lbls.length], x, y + .009, .003); } };
-  switchRow(-.38, -.475, 6, .045, ['GEN', 'BATT', 'PUMP', 'FEED', 'IGN', 'RELIGHT']); switchRow(-.38, -.53, 6, .045, ['NAV', 'TAXI', 'LAND', 'ANTI-COL', 'PITOT', 'CAB']);
+  { // pupil's lower-left panel, from the photo: undercarriage selector gate, IFF control unit, IFF FAILURE lamp, chute jettison
+    plate(-.31, -.465, -.245, -.53, '#a9adae', { wear: .7 }); rect(-.282, -.475, -.273, -.52, '#1b1c1e'); text('UP', -.2775, -.47, .0034, '#1b1c1e'); text('DOWN', -.2775, -.525, .0034, '#1b1c1e');
+    text('U/C', -.297, -.4975, .0034, '#1b1c1e');
+    plate(-.25, -.54, -.108, -.615, '#151618', { chips: CHIP_BLACK, wear: 1.2 });
+    const wheels = (x0, digits) => { rect(x0, -.55, x0 + .016, -.605, '#0a0a0b'); [...digits].forEach((d, i) => { rect(x0 + .002, -.553 - i * .013, x0 + .014, -.563 - i * .013, '#202124'); text(d, x0 + .008, -.558 - i * .013, .0065, '#e8e6de', 'center', 700); }); };
+    wheels(-.155, '5477'); wheels(-.13, '7700');
+    g.save(); g.translate(X(-.164), Y(-.578)); g.rotate(-Math.PI / 2); g.font = F(.0042, 700); g.fillStyle = '#e8e6de'; g.textAlign = 'center'; g.fillText('MODE 3/A/B', 0, 0); g.restore();
+    g.save(); g.translate(X(-.138), Y(-.578)); g.rotate(-Math.PI / 2); g.font = F(.0042, 700); g.fillStyle = '#e8e6de'; g.textAlign = 'center'; g.fillText('MODE 1', 0, 0); g.restore();
+    text('CIVIL', -.243, -.6, .003); text('SBY LOW NORM', -.2, -.607, .0027); text("EMG'Y", -.18, -.596, .0025); text('TEST', -.215, -.548, .0027);
+    text('IFF FAILURE', -.215, -.507, .0028); text('CHUTE JETT', -.226, -.25, .0026);
+  }
   { // lower switch panel: bushings, lamp holders and engraved labels; the levers and knobs are 3D
     const lt = (t, x, y, s) => { if (t) text(t, x, y, s || .0022, '#dad7cc', 'center', 600); };
     const hole = (x, y, rr, c) => { g.fillStyle = 'rgba(0,0,0,.6)'; g.beginPath(); g.arc(X(x) + 1, Y(y) + 1, K(rr * 1.15), 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(X(x), Y(y), K(rr), 0, 7); g.fill(); };
@@ -535,9 +549,18 @@ function drawPanelTexture() {
     lt('ENGINE START', .4345, -.538, .0019); lt('RUD BAR ADJUST', .44, -.5, .0017);
     for (const [x, y] of [[.342, -.479], [.428, -.479], [.342, -.506], [.415, -.552], [.432, -.597]]) screw(x, y, .0034);
   }
-  switchRow(.725, -.36, 5, .045, ['STBY', 'GEN', 'COMP', 'RAD', 'LIGHTS']); switchRow(.725, -.42, 5, .045, ['FUEL', 'XFER', 'VENT', 'TANKS', 'DUMP']);
+  { // instructor's right-hand panel: cabin temperature selector, flaps indicator, labels, OXY FLOW and AI RECORDER lamps
+    const cx = X(.735), cy = Y(-.29), cr = K(.021); g.fillStyle = '#d9d3c4'; g.beginPath(); g.arc(cx, cy, cr, 0, 7); g.fill(); g.fillStyle = '#b8321f'; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, cr, -2.6, -.55); g.fill();
+    g.fillStyle = '#d9d3c4'; g.beginPath(); g.arc(cx, cy, cr * .55, 0, 7); g.fill(); text('MANUAL FIXED', .735, -.274, .0024, '#e8e6de'); text('CABIN TEMP', .735, -.305, .0024, '#1b1c1e'); text('AUTO', .735, -.31, .0024, '#1b1c1e');
+    text('WARM', .716, -.283, .0022, '#e8e6de'); text('COOL', .754, -.283, .0022, '#e8e6de');
+    const fx = X(.85), fy = Y(-.29); g.fillStyle = '#0c0d0e'; g.beginPath(); g.roundRect(fx - K(.026), fy - K(.0125), K(.052), K(.025), K(.012)); g.fill();
+    g.fillStyle = IVORY; g.font = F(.0032, 700); g.textAlign = 'center'; g.fillText('UP', fx - K(.014), fy - K(.006)); g.fillText('UP', fx + K(.014), fy - K(.006)); g.fillText('DOWN', fx - K(.014), fy + K(.008)); g.fillText('DOWN', fx + K(.014), fy + K(.008));
+    ['F', 'L', 'A', 'P', 'S'].forEach((t, i) => g.fillText(t, fx, fy - K(.009) + i * K(.0045)));
+    g.strokeStyle = IVORY; g.lineWidth = K(.0012); for (const s of [-1, 1]) { g.beginPath(); g.moveTo(fx + s * K(.006), fy - K(.0005)); g.lineTo(fx + s * K(.021), fy - K(.0005)); g.stroke(); }
+    text('FLAPS', .85, -.272, .0028); text('OXY FLOW', .735, -.262, .0026); text('A.I. RECORDER', .79, -.262, .0026); text('OXY PRESSURE', .76, -.378, .0026);
+    text('C.R.T.', .51, -.27, .0028); text('L.F.S. DOWN', .51, -.296, .0024);
+  }
   switchRow(.505, -.41, 4, .05, ['RAD', 'GAIN', 'SCAN', 'HT']);
-  for (let i = 0; i < 5; i++) { const x = -.39 + r() * .25, y = -.56 - r() * .05; rect(x, y, x + .03 + r() * .04, y - .012 - r() * .02, '#202325'); }
   // instruments
   for (const gd of GAUGES) drawDial(g, X(gd.x), Y(gd.y), K(gd.r), gd, r, K);
   // wear over the whole panel: grime, scuffs and chipped edges of the cut-outs
@@ -609,10 +632,22 @@ function drawDial(g, cx, cy, R, gd, r, K) {
   if (base === 'temp') { for (let v = -50; v <= 150; v += 10) tick(SCALE.temp(v), v % 50 ? .07 : .15, R * .028); for (const v of [-50, 0, 50, 100, 150]) label(SCALE.temp(v), v, .6, .16); title('°C', .4, .14); }
   if (base === 'g') { for (let v = -4; v <= 8; v++) tick(SCALE.g(v), .14, R * .03); for (const v of [-4, 0, 4, 8]) label(SCALE.g(v), v, .62, .2); title('G', .4); }
   if (base === 'clock') { for (let i = 0; i < 60; i++) tick(i * 6, i % 5 ? .06 : .14, R * (i % 5 ? .02 : .04)); for (let i = 1; i <= 12; i++) label(i * 30, i, .68, .18); }
-  if (base === 'tail') { // tailplane angle: static needle painted on
-    for (let d = -60; d <= 60; d += 10) tick(d, d % 30 ? .08 : .15, R * .03); label(-60, 'DN', .6, .15); label(60, 'UP', .6, .15); title('TAIL', .4, .15);
-    g.strokeStyle = IVORY; g.lineWidth = R * .07; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.sin(-8 * D2R) * R * .85, -Math.cos(-8 * D2R) * R * .85); g.stroke();
+  if (base === 'tail') { // trim indicator, as in the photo: RUD arc at the top, TAIL (NOSE UP / T.O. / NOSE DOWN) on the left,
+    // AIR BRAKE (LOCK / OUT) on the right, AIL at the bottom; needles painted at their neutral positions
+    const sub = (cx, cy, rr, a0, a1, na) => { g.strokeStyle = IVORY; g.lineWidth = R * .03; g.beginPath(); g.arc(cx, cy, rr, (a0 - 90) * D2R, (a1 - 90) * D2R); g.stroke();
+      g.lineWidth = R * .07; const a = na * D2R; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.sin(a) * rr * 1.08, cy - Math.cos(a) * rr * 1.08); g.stroke(); };
+    sub(0, R * .05, R * .55, -50, 50, 0); sub(R * .15, 0, R * .55, 220, 320, 270); sub(-R * .25, R * .1, R * .5, 40, 120, 105); sub(0, -R * .2, R * .55, 135, 225, 180);
+    g.font = `700 ${R * .16}px Arial`; g.fillStyle = IVORY; g.fillText('RUD', 0, -R * .72); g.fillText('TAIL', -R * .68, R * .05); g.fillText('AIL', 0, R * .8);
+    g.font = `700 ${R * .1}px Arial`; g.fillText('NOSE UP', -R * .58, -R * .25); g.fillText('NOSE DOWN', -R * .55, R * .33); g.fillText('AIR', R * .72, -R * .06); g.fillText('BRAKE', R * .72, R * .07);
+    g.fillText('LOCK', R * .68, -R * .45); g.fillText('OUT', R * .7, R * .42); g.fillText('T.O.', -R * .2, R * .02); g.fillStyle = '#bdb9ab'; g.fillText('TRIM INDICATOR', 0, -R * .9);
   }
+  if (base === 'cabalt') { for (let v = 0; v <= 50; v++) tick(SCALE.cabalt(v), v % 5 ? .07 : .15, R * .025); for (const v of [10, 20, 30, 40, 45, 50]) label(SCALE.cabalt(v), v, .62, .2);
+    g.strokeStyle = '#3fae5a'; g.lineWidth = R * .05; g.beginPath(); g.arc(0, 0, R * .9, (SCALE.cabalt(0) - 90) * D2R, (SCALE.cabalt(25) - 90) * D2R); g.stroke(); title('A T', -.2, .22); g.fillStyle = '#5fa36a'; g.font = `600 ${R * .11}px Arial`; g.fillText('FT×1000', 0, R * .05); }
+  if (base === 'oxyc') { for (let v = 0; v <= 150; v += 10) tick(SCALE.oxyc(v), v % 50 ? .07 : .15, R * .028); for (const v of [50, 100, 150]) label(SCALE.oxyc(v), v, .6, .18); title('CONVERTER', .25, .1); title('PRESSURE', .38, .1); title('OXY LB/IN²', .52, .1); }
+  if (base === 'volt') { g.lineWidth = R * .09; for (const [a, b, c] of [[15, 20, '#e8e6de'], [20, 24, '#e8e6de'], [24, 27, '#d8a52a'], [27, 33, '#e8e6de'], [33, 35, '#e8e6de']]) { g.strokeStyle = c; g.beginPath(); g.arc(0, 0, R * .86, (SCALE.volt(a) - 90) * D2R, (SCALE.volt(b) - 90) * D2R); g.stroke(); }
+    for (const v of [15, 20, 25, 30, 35]) { tick(SCALE.volt(v), .14, R * .03); label(SCALE.volt(v), v, .58, .18); } g.font = `700 ${R * .3}px Arial`; g.fillStyle = IVORY; g.fillText('V', R * .45, R * .3); }
+  if (base === 'hyd6') { g.lineWidth = R * .14; for (const [a, b, c] of [[1, 2, '#c4361f'], [2, 3, '#d87a2a'], [3, 5.2, '#e8e6de']]) { g.strokeStyle = c; g.beginPath(); g.arc(0, 0, R * .5, (SCALE.hyd6(a) - 90) * D2R, (SCALE.hyd6(b) - 90) * D2R); g.stroke(); }
+    for (let v = 1; v <= 6; v++) { tick(SCALE.hyd6(v), .14, R * .03); label(SCALE.hyd6(v), v, .72, .17); } title('×1000', -.05, .14); title('P.S.I.', .5, .2); }
   if (base === 'temp') { g.strokeStyle = IVORY; g.lineWidth = R * .07; const a = SCALE.temp(12) * D2R; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.sin(a) * R * .85, -Math.cos(a) * R * .85); g.stroke(); }
   // aged glass: a soft reflection
   const gr = g.createLinearGradient(-R, -R, R * .3, R * .3); gr.addColorStop(0, 'rgba(255,255,255,.09)'); gr.addColorStop(.5, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill();
@@ -759,6 +794,78 @@ function ringsTex() { // the ringed thumb button
   for (let r = 30; r > 2; r -= 5) { g.strokeStyle = '#3c3f42'; g.lineWidth = 2; g.beginPath(); g.arc(32, 32, r, 0, 7); g.stroke(); g.strokeStyle = '#c4c7c9'; g.lineWidth = 1; g.beginPath(); g.arc(31, 31, r - 1.5, 3.4, 5.2); g.stroke(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+function consoleTex(W, H, items) { // grey console plate with engraved labels: items [text, x, y, size, col, rot]
+  const k = 2048 / Math.max(W, H), c = document.createElement('canvas'); c.width = Math.round(W * k); c.height = Math.round(H * k); const g = c.getContext('2d'), r = rng(W * 1000 | 0);
+  g.fillStyle = '#3c444b'; g.fillRect(0, 0, c.width, c.height); speckle(g, r, c.width, c.height, c.width * 6, 'rgba(255,255,255,.04)', 'rgba(0,0,0,.12)');
+  for (const it of items) { const [t, x, y, s, col, rot, bg] = it; g.save(); g.translate(x * k, y * k); if (rot) g.rotate(rot);
+    if (bg) { g.fillStyle = bg[0]; g.fillRect(-bg[1] * k / 2, -bg[2] * k / 2, bg[1] * k, bg[2] * k); }
+    if (t) { g.font = `700 ${s * k}px "Arial Narrow", Arial, sans-serif`; g.fillStyle = col || '#dcd9cf'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, 0); } g.restore(); }
+  wearRect(g, r, 0, 0, c.width, c.height, k * .003, 1.2, CHIP_GREY); grime(g, r, 0, 0, c.width, c.height, 6);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(4, aniso); return t;
+}
+function buildConsoles() { // side consoles, from the owner's photos: throttle boxes, AI hand controller, seat / oxygen / rudder trim box,
+  // oxygen hose; instructor's throttles, leather map pocket and AI changeover box. Throttles follow the sim's throttle.
+  const M = cpMats, Box = (w, h, d) => new THREE.BoxGeometry(w, h, d), Cyl = (a, b, h, n) => new THREE.CylinderGeometry(a, b, h, n || 12), TOP = -.45, P2 = Math.PI / 2;
+  const plateOn = (x, z, w, d, tex) => cpAdd(new THREE.PlaneGeometry(w, d), cpMat(0xffffff, { map: tex }), x, TOP + .0012, z, -P2);
+  cpDyn.thr = [];
+  const quadrant = (x0, lbl, n) => { // throttle box: plate with two slots, levers pivoted underneath
+    const W = .1, Z0 = -.31, Z1 = -.03, zc = (Z0 + Z1) / 2;
+    cpAdd(Box(W, .03, Z1 - Z0), M.console, x0, TOP + .015, zc, 0, 0, 0, null, { uv: 3 });
+    const items = [[lbl[0], W / 2, .02, .008], [lbl[1], W / 2, .06, .007], [lbl[2], W / 2, .25, .007], [lbl[3], W / 2, .14, .0075, '#dcd9cf', -P2],
+      ['', .033, .145, 0, null, 0, ['#0b0c0d', .008, .25]], ['', .067, .145, 0, null, 0, ['#0b0c0d', .008, .25]]];
+    cpAdd(new THREE.PlaneGeometry(W, Z1 - Z0), cpMat(0xffffff, { map: consoleTex(W, Z1 - Z0, items) }), x0, TOP + .0302, zc, -P2);
+    for (let i = 0; i < 2; i++) {
+      const p = new THREE.Group(); p.position.set(x0 - W / 2 + .033 + i * .034, TOP - .02, zc + .02); cpRoot.add(p);
+      cpAdd(Box(.011, .17, .016), M.chrome, 0, .085, 0, 0, 0, 0, p);
+      cpAdd(Box(.026, .05, .034), M.gripW, 0, .185, -.004, 0, 0, 0, p, {}); // worn black handle, silver showing through
+      cpAdd(Box(.028, .01, .03), M.chrome, 0, .158, -.004, 0, 0, 0, p);
+      if (i === n) { cpAdd(Box(.008, .006, .012), M.metal, -.016, .2, -.006, 0, 0, 0, p); cpAdd(Box(.018, .014, .002), M.white, 0, .17, .0135, 0, 0, 0, p); } // AIR BRAKES OUT switch, FAST IDLE plate
+      cpDyn.thr.push(p);
+    }
+  };
+  quadrant(DL + .065, ['HP COCKS', 'OPEN', 'OFF', 'THROTTLE  IDLING'], 1);
+  quadrant(DR - .07, ['REHEAT', 'FAST IDLE', 'STOP RELEASE', 'THROTTLE'], 0);
+  // pupil: AI hand controller on its purple anodised box, inboard of the throttles
+  cpAdd(Box(.045, .03, .09), M.purple, DL + .14, TOP + .015, -.08); cpAdd(Cyl(.015, .017, .055, 16), M.knurlDk, DL + .14, TOP + .058, -.075);
+  cpAdd(new THREE.TorusGeometry(.017, .004, 6, 20), M.metal, DL + .14, TOP + .045, -.075, P2); cpAdd(Cyl(.012, .012, .006, 16), M.knob, DL + .14, TOP + .088, -.075);
+  // A/C and GEN RESET buttons, AI23B PRESS O/RIDE
+  for (const z of [-.37, -.345]) { cpAdd(Cyl(.006, .006, .01, 12), M.dark, DL + .04, TOP + .005, z); }
+  plateOn(DL + .07, -.41, .13, .14, consoleTex(.13, .14, [['GEN RESET', .03, .035, .006], ['A/C RESET', .03, .062, .006], ['AI23B', .095, .035, .006], ['PRESS O/RIDE', .095, .05, .0055], ['SEAT', .065, .12, .006]]));
+  cpAdd(Cyl(.005, .005, .012, 10), M.red, DL + .11, TOP + .006, -.37);
+  // seat raise / oxygen / rudder trim box on the wall above the console, angled towards the pilot
+  const bx = new THREE.Group(); bx.position.set(DL + .02, TOP + .12, -.25); bx.rotation.y = .3; cpRoot.add(bx); bx.userData.merge = true;
+  cpAdd(Box(.03, .055, .2), M.black, 0, 0, 0, 0, 0, 0, bx, { uv: 3 });
+  cpAdd(new THREE.PlaneGeometry(.2, .055), cpMat(0xffffff, { map: consoleTex(.2, .055, [['PULL OXYGEN 100%', .03, .01, .0045], ['AIRMIX PUSH', .03, .046, .0045, '#e07a5a'], ['SEAT RAISE', .09, .01, .0045], ['LOWER', .09, .046, .0045, '#e07a5a'], ['RUDDER TRIM ↔', .16, .028, .005]]) }), .0152, 0, 0, 0, P2, 0, bx);
+  cpAdd(Cyl(.008, .008, .02, 14), M.metal, .02, 0, -.07, 0, 0, P2, bx); cpAdd(Cyl(.0055, .0055, .022, 12), M.dark, .022, 0, -.07, 0, 0, P2, bx); // oxygen knob
+  cpAdd(Box(.014, .022, .02), M.glassBlk, .025, 0, -.01, 0, 0, 0, bx); cpAdd(Box(.006, .012, .004), M.metal, .022, 0, -.01, 0, 0, 0, bx); // guarded seat switch
+  cpAdd(Box(.01, .008, .016), M.metal, .022, 0, .06, 0, 0, 0, bx); // rudder trim switch
+  // oxygen hose from the console down to the seat, yellow flecked
+  const hose = new THREE.CatmullRomCurve3([new THREE.Vector3(DL + .12, TOP + .01, .12), new THREE.Vector3(DL + .17, TOP - .06, .2), new THREE.Vector3(DL + .21, TOP - .2, .18), new THREE.Vector3(DL + .25, TOP - .3, .1)]);
+  cpAdd(new THREE.TubeGeometry(hose, 20, .013, 8, false), M.hose, 0, 0, 0);
+  cpAdd(Box(.04, .025, .05), M.metal, DL + .11, TOP + .012, .1); cpAdd(Box(.006, .03, .006), M.metal, DL + .11, TOP + .035, .09, -.4); // Hymatic oxygen lever
+  // instructor: leather map pocket on the inner side of the console, AI changeover box, UHF and floodlight switches
+  const px = DR - .15 - .006;
+  cpAdd(Box(.012, .14, .22), M.leather, px, TOP - .085, .02, 0, 0, 0, null, { uv: 2.5 }); cpAdd(Box(.004, .004, .2), M.metal, px - .007, TOP - .02, .02); // zip
+  plateOn(DR - .075, -.41, .14, .14, consoleTex(.14, .14, [['PUPIL', .035, .03, .0065], ["INSTR'R", .035, .085, .0065], ['A.I.', .035, .057, .006], ['SILL FLOODLIGHT', .1, .03, .0055], ['DIM', .1, .06, .006], ['UHF', .1, .1, .006], ['NORMAL / MUTE', .1, .118, .0055]]));
+  for (const [x, z] of [[DR - .11, -.41], [DR - .04, -.36]]) { cpAdd(Cyl(.0035, .0035, .004, 10), M.metal, x, TOP + .003, z); cpAdd(Cyl(.0014, .002, .016, 6), M.metal, x, TOP + .01, z + .004, .4); }
+  cpAdd(Cyl(.008, .008, .012, 16), M.grey, DR - .04, TOP + .006, -.41); // floodlight dimmer
+  cpAdd(Box(.03, .02, .04), M.metal, DR - .05, TOP + .01, .12); cpAdd(Box(.006, .028, .006), M.metal, DR - .05, TOP + .03, .11, -.4); // oxygen valve
+}
+function gMeterTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.translate(128, 128);
+  g.fillStyle = '#111214'; g.beginPath(); g.arc(0, 0, 128, 0, 7); g.fill(); g.strokeStyle = g.fillStyle = IVORY; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let v = -4; v <= 10; v++) { const a = SCALE.gm(v) * D2R; g.lineWidth = 4; g.beginPath(); g.moveTo(Math.sin(a) * 118, -Math.cos(a) * 118); g.lineTo(Math.sin(a) * (v % 2 ? 104 : 96), -Math.cos(a) * (v % 2 ? 104 : 96)); g.stroke();
+    if (v % 2 === 0) { g.font = '700 30px Arial'; g.fillText(v, Math.sin(a) * 74, -Math.cos(a) * 74); } }
+  g.font = '700 30px Arial'; g.fillText('G', 0, 40); g.font = '600 14px Arial'; g.fillStyle = '#bdb9ab'; g.fillText('PUSH TO SET', 0, 66);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function e2bTex() { // E2B compass card strip, read through the window from the cockpit
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = '#121314'; g.fillRect(0, 0, 1024, 64); g.fillStyle = g.strokeStyle = '#ece8dc'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let d = 0; d < 360; d += 5) { const x = 1024 - d / 360 * 1024; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, d % 30 ? 10 : 18); g.stroke();
+    if (d % 30 === 0) { g.font = '700 26px Arial'; g.fillText({ 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[d] || d / 10, x, 42); } }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t;
+}
 function holeTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 40, 2, 32, 36, 44); gr.addColorStop(0, '#020202'); gr.addColorStop(1, '#141618'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 
 const cpMats = {};
@@ -779,7 +886,7 @@ function buildCockpitT5() {
       screen: cpMat(0xffffff, { map: screenTex() }), hole: cpMat(0xffffff, { map: holeTex() }), bar: cpMat(0xffffff, { map: lightBarTex() }),
       glass: new THREE.MeshBasicMaterial({ color: 0xcfe6e0, transparent: true, opacity: .13, depthWrite: false, side: THREE.DoubleSide }),
       stripeY: cpMat(0xffffff, { map: stripeTex('#141414', '#d9ad25') }), stripe2: cpMat(0xffffff, { map: (() => { const t = stripeTex('#141414', '#d9ad25'); t.repeat.set(2, 3); return t; })() }),
-      ped: cpMat(0xffffff, { map: pedestalTex() }), gripW: cpMat(0xffffff, { map: wornTex(256, '#151618', ['#7d8184', '#9a9ea1', '#5f6366'], 41, .25) }),
+      ped: cpMat(0xffffff, { map: pedestalTex() }), purple: cpMat(0x5b3c6b), knurlDk: cpMat(0x232426), hose: cpMat(0x8f8752), glassBlk: new THREE.MeshBasicMaterial({ color: 0xd8e8e8, transparent: true, opacity: .35, depthWrite: false }), gripW: cpMat(0xffffff, { map: wornTex(256, '#151618', ['#7d8184', '#9a9ea1', '#5f6366'], 41, .25) }),
       gaiter: cpMat(0x6a6f72), chrome: cpMat(0xc9cdd0), knurl: cpMat(0x8e9295), trimTop: cpMat(0xffffff, { map: trimTopTex() }), rings: cpMat(0xffffff, { map: ringsTex() }), iasFace: cpMat(0xffffff, { map: iasFaceTex() }),
       lens: new THREE.MeshBasicMaterial({ color: 0x9fb4b0, transparent: true, opacity: .55 }), copper: cpMat(0x8c5546), copperDk: cpMat(0x5a3329), lampRed: cpMat(0x7a1d1a), amberLens: cpMat(0x6e4a1c), paleBlue: cpMat(0xa9bfc6), green: cpMat(0x3f6b4a), darkBrown: cpMat(0x4a3c35)
     });
@@ -814,6 +921,18 @@ function buildCockpitT5() {
     cpAdd(Box(x1 - x0, .004, .012), M.grey, (x0 + x1) / 2, -.195, DF + .006, 0, 0, 0, null, { uv: 4 });
     cpAdd(Box(x1 - x0, .004, .012), M.grey, (x0 + x1) / 2, -.342, DF + .006, 0, 0, 0, null, { uv: 4 });
   }
+  // g-meter on the coaming (PUSH TO SET resets the maximum-g hand) and the E2B standby compass hanging under the arch
+  { const gm = new THREE.Group(); gm.position.set(.37, -.095, DF + .02); gm.rotation.x = -.6; cpRoot.add(gm);
+    cpAdd(Box(.06, .056, .045), M.black, 0, 0, -.022, 0, 0, 0, gm, { uv: 3 });
+    cpAdd(new THREE.CircleGeometry(.024, 32), cpMat(0xffffff, { map: gMeterTex() }), 0, 0, .0006, 0, 0, 0, gm);
+    cpAdd(new THREE.TorusGeometry(.025, .0025, 6, 28), M.knob, 0, 0, .001, 0, 0, 0, gm);
+    const nd = (len, w, mat, dz) => { const geo = new THREE.PlaneGeometry(w, len); geo.translate(0, len * .4, 0); return cpAdd(geo, mat, 0, 0, .0015 + dz, 0, 0, 0, gm); };
+    cpDyn.gMax = nd(.02, .0018, needleMat2, 0); cpDyn.gNeedle = nd(.022, .0028, needleMat, .0005); cpAdd(new THREE.CircleGeometry(.0028, 10), hubMat, 0, 0, .0025, 0, 0, 0, gm);
+    cpAdd(Cyl(.005, .005, .01, 12), M.knob, .024, -.022, .005, Math.PI / 2, 0, 0, gm); cpDyn.gHi = 1; }
+  { const cp = new THREE.Group(); cp.position.set(.47, .115, -.56); cpRoot.add(cp);
+    cpAdd(Box(.006, .05, .006), M.black, 0, .03, 0, 0, 0, 0, cp); cpAdd(Cyl(.022, .022, .006, 20), M.black, 0, .011, 0, 0, 0, 0, cp); cpAdd(Cyl(.022, .022, .006, 20), M.black, 0, -.011, 0, 0, 0, 0, cp);
+    cpDyn.compass = cpAdd(Cyl(.019, .019, .016, 24, 1, true), cpMat(0xffffff, { map: e2bTex(), side: THREE.DoubleSide }), 0, 0, 0, 0, 0, 0, cp);
+    cpAdd(Box(.014, .016, .004), M.knob, 0, 0, .021, 0, 0, 0, cp); }
   // AI.23 radar indicators, from the owner's photos of a real one: black crackle-finish drum sitting on the coaming,
   // a square open hood standing out from its face, a copper-coloured knurled knob at the upper outboard edge and a
   // small mounting block on top. The pilot's and the instructor's are identical, mirrored about the cockpit centre.
@@ -854,7 +973,17 @@ function buildCockpitT5() {
   knobZ(.232, -.41, .005, .006, M.dark); knobZ(.315, -.42, .005, .006, M.dark);
   const toggle = (x, y, a) => { knobZ(x, y, .004, .005, M.metal); cpAdd(Cyl(.0015, .002, .018, 6), M.metal, x, y + Math.sin(a || .5) * .008, DF + .011, (a || .5) + Math.PI / 2 - 1.2); };
   toggle(.359, -.413); toggle(.359, -.44); for (let i = 0; i < 4; i++) toggle(.39 + i * .025, -.405, i % 2 ? .7 : .4);
-  for (const [x, y] of [[-.36, -.475], [-.27, -.475], [-.18, -.53], [.77, -.36], [.86, -.42]]) toggle(x, y, .45);
+  // pupil's lower-left: U/C selector lever with red knob, IFF unit switches and knob, IFF FAILURE lamp, chute jettison
+  cpAdd(Box(.006, .03, .01), M.metal, -.2775, -.483, DF + .012, -.3); cpAdd(new THREE.SphereGeometry(.0065, 12, 8), M.red, -.2775, -.47, DF + .02);
+  for (const [x, y] of [[-.243, -.555], [-.243, -.572], [-.243, -.59]]) { knobZ(x, y, .004, .004, M.metal); cpAdd(Box(.006, .009, .006), M.paleBlue, x, y + .004, DF + .009); }
+  knobZ(-.215, -.557, .0055, .009, M.dark, 14); knobZ(-.2, -.588, .009, .01, M.grey, 18); cpAdd(Box(.003, .012, .003), M.white, -.2, -.584, DF + .011, 0, 0, .5);
+  knobZ(-.215, -.492, .008, .012, M.metal, 16); cpAdd(new THREE.CircleGeometry(.0058, 14), M.amberLens, -.215, -.492, DF + .0125);
+  knobZ(-.226, -.262, .0075, .016, M.dark, 16); knobZ(-.226, -.262, .0055, .017, M.darkBrown, 14);
+  // instructor's right panel: cabin temperature knob, CRT / LFS DOWN switch, OXY FLOW doll's eye, AI recorder lamp
+  knobZ(.735, -.29, .007, .008, M.knob, 16); cpAdd(Box(.03, .008, .01), M.knob, .735, -.29, DF + .012, 0, 0, .5);
+  toggle(.51, -.283); knobZ(.735, -.268, .004, .006, M.lampRed, 12); knobZ(.79, -.268, .004, .006, M.amberLens, 12);
+  knobZ(UCI2[0], UCI2[1] - .003, .0065, .008, M.knob, 16); knobZ(UCI2[0], UCI2[1] - .003, .0035, .014, M.knob, 10);
+  cpAdd(Box(.004, .03, .008), M.white, .878, -.29, DF + .014, -.4); // flap selector lever
   // lower switch panel and starter panel, from the photos
   const tog = (x, y, up, mat) => { knobZ(x, y, .0033, .004, M.metal); const a = up ? .35 : -.35; cpAdd(Cyl(.0013, .0019, .015, 6), mat || M.metal, x, y + Math.sin(a) * .0065, DF + .009, Math.PI / 2 - a); cpAdd(new THREE.SphereGeometry(.0021, 8, 6), mat || M.metal, x, y + Math.sin(a) * .013, DF + .016); };
   for (const [ty, x, y] of LSW) {
@@ -887,18 +1016,7 @@ function buildCockpitT5() {
   cpAdd(Box(.16, .3, .95), M.console, DL + .07, -.6, -.2, 0, 0, 0, null, { uv: 3 });
   cpAdd(Box(.15, .3, .95), M.console, DR - .07, -.6, -.2, 0, 0, 0, null, { uv: 3 });
   for (const x of [DL, DR]) cpAdd(Box(.09, .025, DBK - DF + .1), M.grey, x + (x === DL ? -.03 : .03), DSILL, (DF + DBK) / 2, 0, 0, 0, null, { uv: 3 });
-  for (let i = 0; i < 6; i++) { // silver knobs on the consoles, like the oxygen and fuel cocks in the photos
-    cpAdd(Cyl(.012, .012, .035, 12), M.metal, DL + .045 + (i % 2) * .06, -.435, .05 + Math.floor(i / 2) * .09, 0, 0, Math.PI / 2);
-    cpAdd(Cyl(.012, .012, .035, 12), M.metal, DR - .1 + (i % 2) * .05, -.435, -.25 + Math.floor(i / 2) * .09);
-  }
-  for (let i = 0; i < 5; i++) cpAdd(Box(.05, .004, .07), M.darker, DL + .07, -.448, -.42 + i * .11);
-  // throttles on the left console
-  cpDyn.thr = [];
-  for (let i = 0; i < 2; i++) {
-    const p = new THREE.Group(); p.position.set(DL + .045 + i * .045, -.45, -.18); cpRoot.add(p);
-    cpAdd(Box(.016, .16, .02), M.metal, 0, .08, 0, 0, 0, 0, p); cpAdd(Box(.03, .045, .045), M.knob, 0, .165, 0, 0, 0, 0, p);
-    cpDyn.thr.push(p);
-  }
+  buildConsoles();
   // two control columns, from the owner's photos of the real ones: S-bent black column with silver wear, grey fabric
   // gaiter at the floor, cast black grip with the engraved trim cross on top, ringed thumb button and knurled rollers
   // facing the pilot, FD/OFF/AP selector on the right, trigger in front and the chrome brake lever on its pivot
@@ -982,6 +1100,8 @@ function buildCockpitT5() {
   UCI_GRN.forEach(([dx, dy, w, h], i) => lamp(['gL', 'gR', 'gN'][i], UCI[0] + dx, UCI[1] + dy, w, h, 0x3cff5a, false, 0x1c2b22));
   UCI_RED.forEach(([dx, dy], i) => lamp('uR' + i, UCI[0] + dx, UCI[1] + dy, .0062, 0, 0xff2a1c, true, 0x3a1614));
   knobZ(UCI[0], UCI[1] - .003, .0065, .008, M.knob, 16); knobZ(UCI[0], UCI[1] - .003, .0035, .014, M.knob, 10); cpAdd(Box(.012, .003, .002), M.knob, UCI[0], UCI[1] - .003, DF + .015, 0, 0, .3, null, { dyn: true }); // NIGHT/DAY knob
+  UCI_GRN.forEach(([dx, dy, w, h], i) => lamp(['gL2', 'gR2', 'gN2'][i], UCI2[0] + dx, UCI2[1] + dy, w, h, 0x3cff5a, false, 0x1c2b22));
+  UCI_RED.forEach(([dx, dy], i) => lamp('uR2' + i, UCI2[0] + dx, UCI2[1] + dy, .0062, 0, 0xff2a1c, true, 0x3a1614));
   // red cockpit lighting (the instrument pillar lights and floods in the owner's photos): soft additive glows over
   // the panels, lit whenever there is electrical power
   { const c = document.createElement('canvas'); c.width = c.height = 128; const gg = c.getContext('2d'), gr = gg.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -1037,18 +1157,22 @@ function updateCockpitT5b(dt, stickIn) {
   const ias = iasKt(ac.mach || 0, Math.max(0, ac.pos.y - EYE));
   const hrs = now.getHours() % 12 + now.getMinutes() / 60, mins = now.getMinutes() + now.getSeconds() / 60;
   const r1 = engineRpmN(1), r2 = engineRpmN(2), psi = 3.05 * clamp(Math.max(r1, r2) / 18, 0, 1) + (Math.max(r1, r2) > 18 ? .1 * Math.sin(now / 900) : 0);
+  const pw0 = ac.crashed <= 0 && (ac.running || ac.startT > 0);
   const jpt = r => r < 1 ? 15 : r < 20 ? 15 + r * 32 : 450 + (r - 20) * 3.4 + (ac.reheat ? 60 : 0);
   const hM = Math.max(0, ac.pos.y - EYE), ramT = Math.max(216.65, 288.15 - .0065 * hM) * (1 + .2 * (ac.mach || 0) ** 2) - 273.15; // total air temperature
   const ang = {
     asiS: [SCALE.asi(ias)], vsi: [SCALE.vsi(cpDyn.vs)], g: [SCALE.g(cpDyn.g)],
     alt946: [(ft % 1000) / 1000 * 360], altS: [(ft % 10000) / 10000 * 360, (ft % 1000) / 1000 * 360],
     rpm1: [SCALE.rpm(r1)], rpm2: [SCALE.rpm(r2)], jpt1: [SCALE.jpt(jpt(r1))], jpt2: [SCALE.jpt(jpt(r2))],
+    cabalt: [SCALE.cabalt(Math.min(ft, 8000 + Math.max(0, ft - 8000) * .45) / 1000)], oxyc: [SCALE.oxyc(pw0 ? 72 : 70)], volt: [SCALE.volt(pw0 ? 28 : 24)], hyd6: [SCALE.hyd6(psi * 1.35)],
     fuel1: [SCALE.fuel(cpDyn.fuel)], fuel2: [SCALE.fuel(cpDyn.fuel * .985)], psi: [SCALE.psi(psi)],
     clock: [hrs * 30, mins * 6, now.getSeconds() * 6],
     vent: [SCALE.vent(cpDyn.vent)], psi4: [SCALE.psi4(psi * 1.07)], ram: [SCALE.ram(ramT)]
   };
   for (const n of cpDyn.needles) { const a = ang[n.k] || ang[n.k.replace(/[12]$/, '')]; if (a) n.m.forEach((m, i) => { m.rotation.z = -a[i] * D2R; }); }
   for (const m of cpDyn.cards) m.rotation.z = ac.hdg;
+  if (cpDyn.gNeedle) { cpDyn.gHi = Math.max(cpDyn.gHi, cpDyn.g); if (!ac.running) cpDyn.gHi = 1; cpDyn.gNeedle.rotation.z = -SCALE.gm(cpDyn.g) * D2R; cpDyn.gMax.rotation.z = -SCALE.gm(cpDyn.gHi) * D2R; }
+  if (cpDyn.compass) cpDyn.compass.rotation.y = -ac.hdg;
   // strip speed: the white tape grows along the fixed IAS scale and its leading edge reads IAS; the Mach tape slides
   // (right to left as height increases) so the same edge reads Mach. Unpowered: tape at the stop, orange flag showing.
   const iPw = ac.crashed <= 0 && ac.running && Math.max(r1, r2) >= 15;
@@ -1072,7 +1196,7 @@ function updateCockpitT5b(dt, stickIn) {
   const gear = ac.onGround || (kt < 250 && ft < 1500);
   if (cpDyn.gearPrev !== undefined && gear !== cpDyn.gearPrev) cpDyn.gearT = 6; // gear travelling: reds on, greens out
   cpDyn.gearPrev = gear; cpDyn.gearT = Math.max(0, (cpDyn.gearT || 0) - dt); const travel = cpDyn.gearT > 0;
-  for (const k of ['gN', 'gL', 'gR']) set(k, gear && !travel); for (const k of ['uR0', 'uR1', 'uR2']) set(k, travel);
+  for (const k of ['gN', 'gL', 'gR', 'gN2', 'gL2', 'gR2']) set(k, gear && !travel); for (const k of ['uR0', 'uR1', 'uR2', 'uR20', 'uR21', 'uR22']) set(k, travel);
   if (cpDyn.red) { const on = ac.crashed <= 0 && (ac.running || ac.startT > 0); for (const m of cpDyn.red) m.visible = on; }
   set('f1', false); set('f2', false);
   const breath = (now / 1000) % 4 < 1.6; set('oxL', breath); set('oxR', breath);
