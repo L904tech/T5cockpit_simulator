@@ -211,3 +211,6 @@ If the headset shows an old version, add ?v=NNNN to the address.
 ## 19 Dec 2026 - LFS sighthead and lit gyro sight marker
 - Gunsight rebuilt from photos of an LFS Sighthead Type 2 Mk 6: black body, I.A.S. HIGH/LOW range dial on the face towards the pilot (iasFaceTex) with the bar knob, collimating lens on top, reflector glass hinged at the forward edge of the lens and leaning back 40 degrees towards the pilot, with the U-shaped cut-out in its top edge (was facing the wrong way).
 - Lit marker (gunsightUpdate, called from the Bear update): two wing bars, broken outer ring, inner brackets and centre dot, warm white with an amber glow, drawn additively 30 m ahead along the line from the eye through the glass so it is collimated. Fades in when airborne with engines running and the Bear within 9 km. Gyro-stabilised: leads by about half a second of the measured turn and pitch rates (clamped), smoothed.
+
+## 19 Dec 2026 - gunsight glass angle
+- Reflector glass now at 45 degrees with its top towards the pilot (rotation.x +PI/4), so it reflects the image projected up from the lens to the eye. It was leaning the other way.

@@ -87,7 +87,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 19 Dec 14:00 (LFS gunsight from photos, lit gyro sight marker near the Bear)</p>
+  <p class="attr">Version 19 Dec 14:15 (gunsight glass at 45 degrees towards the pilot)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -818,12 +818,12 @@ function buildCockpitT5() {
     cpAdd(Box(.03, .006, .006), M.black, SX, yT + .006, DF + .022);
     for (const s of [-1, 1]) { cpAdd(Cyl(.0055, .0055, .01, 12), M.knob, SX + s * .045, yT + .008, DF + .028, 0, 0, Math.PI / 2); cpAdd(Box(.006, .02, .01), M.black, SX + s * .039, yT + .008, DF + .03, .7); }
     cpAdd(Box(.003, .008, .007), M.black, SX - .03, yT + .009, zR - .012); // screw clamp at the rear of the lens
-    // reflector glass: 6.5 x 8 cm, U-notch in the top edge, hinged at the bottom and leaning back 40 degrees
+    // reflector glass: 6.5 x 8 cm, U-notch in the top edge, hinged at the bottom and leaning back 45 degrees towards the pilot
     const gw = .065, gh = .08, sh = new THREE.Shape(); sh.moveTo(-gw / 2, 0); sh.lineTo(gw / 2, 0); sh.lineTo(gw / 2, gh); sh.lineTo(.013, gh);
     sh.bezierCurveTo(.011, gh - .022, -.011, gh - .022, -.013, gh); sh.lineTo(-gw / 2, gh); sh.closePath();
-    var glass = cpAdd(new THREE.ShapeGeometry(sh, 12), M.glass, SX, yT + .009, DF + .028, -.7, 0, 0, null, { dyn: true, ro: 20 });
+    var glass = cpAdd(new THREE.ShapeGeometry(sh, 12), M.glass, SX, yT + .009, DF + .028, Math.PI / 4, 0, 0, null, { dyn: true, ro: 20 }); // 45 deg, top towards the pilot
     // dark frame strip along the bottom of the glass
-    cpAdd(Box(gw + .006, .007, .006), M.black, SX, yT + .011, DF + .029, -.7);
+    cpAdd(Box(gw + .006, .007, .006), M.black, SX, yT + .011, DF + .029, Math.PI / 4);
     cpDyn.sightGlass = glass; }
   cpAdd(Box(.03, .025, .03), M.red, .075, -.112, DF + .085); cpAdd(Cyl(.011, .011, .012, 14), M.metal, .1, -.112, DF + .1, Math.PI / 2); cpAdd(Cyl(.007, .007, .014, 10), M.red, .1, -.112, DF + .101, Math.PI / 2);
   // rubber boots over the right of the coaming removed at the owner's request (not instruments); smaller hood further right
