@@ -214,3 +214,6 @@ If the headset shows an old version, add ?v=NNNN to the address.
 
 ## 19 Dec 2026 - gunsight glass angle
 - Reflector glass now at 45 degrees with its top towards the pilot (rotation.x +PI/4), so it reflects the image projected up from the lens to the eye. It was leaning the other way.
+
+## 19 Dec 2026 - sight marker through the glass only
+- Marker now drawn where the boresight ray from the current eye meets the reflector glass, scaled for an outer ring of about 1.1 degrees radius, and clipped by four planes through the eye and the glass edges (renderer.localClippingEnabled), so it is only seen through the glass and still stays on the target as the head moves. Marker mesh is in the scene root.

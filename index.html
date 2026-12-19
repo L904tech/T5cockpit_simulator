@@ -87,7 +87,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 19 Dec 14:15 (gunsight glass at 45 degrees towards the pilot)</p>
+  <p class="attr">Version 19 Dec 14:30 (sight marker smaller, only seen through the glass)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -821,6 +821,7 @@ function buildCockpitT5() {
     // reflector glass: 6.5 x 8 cm, U-notch in the top edge, hinged at the bottom and leaning back 45 degrees towards the pilot
     const gw = .065, gh = .08, sh = new THREE.Shape(); sh.moveTo(-gw / 2, 0); sh.lineTo(gw / 2, 0); sh.lineTo(gw / 2, gh); sh.lineTo(.013, gh);
     sh.bezierCurveTo(.011, gh - .022, -.011, gh - .022, -.013, gh); sh.lineTo(-gw / 2, gh); sh.closePath();
+    cpDyn.sightGW = gw; cpDyn.sightGH = gh;
     var glass = cpAdd(new THREE.ShapeGeometry(sh, 12), M.glass, SX, yT + .009, DF + .028, Math.PI / 4, 0, 0, null, { dyn: true, ro: 20 }); // 45 deg, top towards the pilot
     // dark frame strip along the bottom of the glass
     cpAdd(Box(gw + .006, .007, .006), M.black, SX, yT + .011, DF + .029, Math.PI / 4);
@@ -2262,9 +2263,13 @@ function gunsightReticle() {
     g.beginPath(); g.arc(0, 0, 7, 0, 7); g.fill(); };
   pass(22, 9); pass(6, 7);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(11, 5.5), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false }));
-  m.renderOrder = 60; m.frustumCulled = false; cockpit.add(m);
-  return { m, q: ac.q.clone(), lead: new THREE.Vector2(), p: new THREE.Vector3(), d: new THREE.Vector3(), z: new THREE.Vector3(0, 0, 1), e: new THREE.Euler() };
+  // clipped to the reflector glass: four planes through the eye and the edges of the glass, so the marker is only
+  // seen through it
+  const planes = [0, 1, 2, 3].map(() => new THREE.Plane()); renderer.localClippingEnabled = true;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 1), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false, clippingPlanes: planes }));
+  m.renderOrder = 60; m.frustumCulled = false; scene.add(m);
+  return { m, planes, q: ac.q.clone(), lead: new THREE.Vector2(), p: new THREE.Vector3(), d: new THREE.Vector3(), z: new THREE.Vector3(0, 0, 1), e: new THREE.Euler(),
+    E: new THREE.Vector3(), n: new THREE.Vector3(), c: [0, 1, 2, 3].map(() => new THREE.Vector3()), mid: new THREE.Vector3(), cq: new THREE.Quaternion() };
 }
 function gunsightUpdate(dist, dt) {
   if (!GSR) GSR = gunsightReticle();
@@ -2277,9 +2282,22 @@ function gunsightUpdate(dist, dt) {
     S.lead.x += (clamp(-yr * .5, -.07, .07) - S.lead.x) * k; S.lead.y += (clamp(-pr * .5, -.09, .03) - S.lead.y) * k;
   }
   if (!S.m.visible) return;
-  gl.getWorldPosition(S.p); cockpit.worldToLocal(S.p); S.p.y += .03; // centre of the glass
+  // boresight: from the nominal eye through the middle of the glass, fixed to the aircraft, plus the gyro lead
+  gl.updateWorldMatrix(true, false); const gw = cpDyn.sightGW, gh = cpDyn.sightGH;
+  S.p.set(0, gh * .5, 0).applyMatrix4(gl.matrixWorld); cockpit.worldToLocal(S.p);
   S.d.copy(S.p).normalize(); S.d.applyAxisAngle(new THREE.Vector3(0, 1, 0), S.lead.x); S.d.y += S.lead.y; S.d.normalize();
-  S.m.position.copy(S.d).multiplyScalar(30); S.m.quaternion.setFromUnitVectors(S.z, S.d.clone().negate());
+  cockpit.getWorldQuaternion(S.cq); S.d.applyQuaternion(S.cq); // world direction
+  // the eye this frame (headset or flat-screen camera); the marker is drawn where its ray meets the glass, so it stays
+  // on the target like a collimated image while the glass frame moves with your head
+  const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; cam.updateMatrixWorld(); S.E.setFromMatrixPosition(cam.matrixWorld);
+  S.n.set(0, 0, 1).transformDirection(gl.matrixWorld); S.mid.set(0, gh * .5, 0).applyMatrix4(gl.matrixWorld);
+  const den = S.n.dot(S.d); if (Math.abs(den) < 1e-4) { S.m.visible = false; return; }
+  const tt = S.n.dot(S.mid.clone().sub(S.E)) / den; if (tt <= 0) { S.m.visible = false; return; }
+  S.m.position.copy(S.E).addScaledVector(S.d, tt * .98); S.m.quaternion.setFromUnitVectors(S.z, S.d.clone().negate());
+  const s = tt * Math.tan(1.1 * D2R) * 512 / 92 / 2; S.m.scale.set(s, s, 1); // outer ring about 1.1 degrees radius
+  [[-gw / 2, 0], [gw / 2, 0], [gw / 2, gh], [-gw / 2, gh]].forEach(([x, y], i) => S.c[i].set(x, y, 0).applyMatrix4(gl.matrixWorld));
+  for (let i = 0; i < 4; i++) { const a = S.c[i], b = S.c[(i + 1) % 4], P = S.planes[i];
+    P.setFromCoplanarPoints(S.E, a, b); if (P.distanceToPoint(S.mid) < 0) P.negate(); }
 }
 
 // ---- the Bear: a Tu-95 loitering in a racetrack 25 miles off Scarborough at 30,000 ft ----
