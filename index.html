@@ -87,7 +87,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 18 Dec 18:30 (real panel layout: gauges, captions, lower panels, pedestal)</p>
+  <p class="attr">Version 19 Dec 12:40 (radar indicators from real photos, both sides identical)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -203,6 +203,9 @@ const CPQ = /OculusBrowser|Quest/i.test(navigator.userAgent);
 const CPLITE = typeof LITE !== 'undefined' ? LITE : 0;
 const DF = -0.75, DL = -0.40, DR = 0.95, DC = -0.12, DSILL = -0.30, DBK = 0.55;
 const CP = { PB: -0.62, seatX: 0.58 };
+// radar indicators: drum radius r, depth d; hood outer w x h, depth hd, offset hx (inboard) / hy; screen sw x sh
+const SCOPE = { r: .095, d: .06, w: .15, h: .128, hd: .05, hx: .005, hy: -.008, sw: .118, sh: .102 }, SCOPE_Y = -.09;
+const SCOPES = [[-.13, 1], [(DL + DR) / 2 * 2 + .13, -1]]; // pilot's (top left) and its mirror image for the instructor
 const DPROF = [[-.40, -.25], [-.1705, -.25], [-.1165, -.18], [.0725, -.18], [.1265, -.12], [.4235, -.12], [.4775, -.18], [.6665, -.18], [.7205, -.25], [.95, -.25]];
 const cpRoot = new THREE.Group(); cockpit.add(cpRoot);
 function fitCockpit() { const sx = (cal.right - cal.left) / (DR - DL); cpRoot.scale.set(sx, 1, 1); cpRoot.position.set(cal.left - DL * sx, cal.coam - DC, cal.front - DF); fitAirframe(); }
@@ -366,9 +369,10 @@ const GAUGES = [
   { k: 'ram', x: -.096, y: -.392, r: .021 }, { k: 'vent', x: -.044, y: -.392, r: .021 }, { k: 'psi4', x: .007, y: -.392, r: .021 },
   { k: 'tail', x: -.33, y: -.29, r: .025 }, { k: 'clock', x: -.33, y: -.358, r: .025 },
   // instructor's side
-  { k: 'asiS', x: .52, y: -.232, r: .024 }, { k: 'aiS', x: .585, y: -.238, r: .033 }, { k: 'altS', x: .65, y: -.232, r: .024 },
-  { k: 'vsi', x: .52, y: -.3, r: .021 }, { k: 'hdgS', x: .585, y: -.31, r: .03 }, { k: 'psi', x: .65, y: -.298, r: .019, t: 'HYD 1' }, { k: 'psi', x: .695, y: -.298, r: .019, t: 'HYD 2' },
-  { k: 'rpm1', x: .525, y: -.368, r: .02 }, { k: 'rpm2', x: .572, y: -.368, r: .02 },
+  // (moved down clear of the instructor's radar indicator, which now mirrors the pilot's on the coaming)
+  { k: 'asiS', x: .52, y: -.28, r: .022 }, { k: 'aiS', x: .576, y: -.288, r: .03 }, { k: 'altS', x: .52, y: -.34, r: .022 },
+  { k: 'vsi', x: .576, y: -.352, r: .021 }, { k: 'hdgS', x: .636, y: -.32, r: .027 }, { k: 'psi', x: .636, y: -.385, r: .017, t: 'HYD 1' }, { k: 'psi', x: .68, y: -.385, r: .017, t: 'HYD 2' },
+  { k: 'rpm1', x: .52, y: -.4, r: .019 }, { k: 'rpm2', x: .576, y: -.405, r: .019 },
   { k: 'fuel1', x: .775, y: -.29, r: .021 }, { k: 'fuel2', x: .83, y: -.29, r: .021 }, { k: 'clock', x: .89, y: -.29, r: .021 }
 ];
 const CAPTIONS = ['OIL 1', 'OIL 2', 'FUEL 1', 'FUEL 2', 'TTC 1', 'TTC 2', 'TURB', 'A.C.', 'HYD 1', 'HYD 2', 'CAN', 'GEN', '', 'ICE', 'PUMP P', 'PUMP S']; // as on the real panel
@@ -684,6 +688,34 @@ function pedestalTex() { // face of the centre pedestal, 8.5 cm wide, from the p
   wearRect(g, r, 0, 0, c.width, S, K(.0022), .5, CHIP_GREY.slice(2)); grime(g, r, 0, Y(-.78), c.width, S - Y(-.78), 10);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(4, aniso); return t;
 }
+function scopeModel(cx, cy, s) { // s = +1 for the pilot's (left) indicator, -1 for the mirrored instructor's
+  const M = cpMats, S = SCOPE, Box = (w, h, d) => new THREE.BoxGeometry(w, h, d), Cyl = (a, b, h, n) => new THREE.CylinderGeometry(a, b, h, n || 12);
+  const P2 = Math.PI / 2, hx = cx + s * S.hx, hy = cy + S.hy, z0 = DF + S.d;
+  cpAdd(Cyl(S.r * .78, S.r * .96, .05, 28), M.black, cx, cy, DF - .02, P2, 0, 0, null, { uv: 3 }); // taper back into the coaming
+  cpAdd(Cyl(S.r, S.r, S.d, 32), M.black, cx, cy, DF + S.d / 2, P2, 0, 0, null, { uv: 3 }); // drum
+  cpAdd(new THREE.TorusGeometry(S.r - .004, .006, 6, 32), M.black, cx, cy, z0 - .004, 0, 0, 0, null, { uv: 3 }); // rounded front edge
+  cpAdd(new THREE.TorusGeometry(S.r + .001, .003, 4, 32), M.black, cx, cy, DF + .022, 0, 0, 0, null, { uv: 3 }); // seam band
+  cpAdd(new THREE.CircleGeometry(S.r - .004, 32), M.black, cx, cy, z0 + .0005, 0, 0, 0, null, { uv: 3 }); // face
+  // square hood: four walls, open at the front, slightly proud of the drum on the inboard and lower side
+  const t = .005, zc = z0 + S.hd / 2;
+  cpAdd(Box(S.w, t, S.hd), M.black, hx, hy + S.h / 2 - t / 2, zc, 0, 0, 0, null, { uv: 3 });
+  cpAdd(Box(S.w, t, S.hd), M.black, hx, hy - S.h / 2 + t / 2, zc, 0, 0, 0, null, { uv: 3 });
+  cpAdd(Box(t, S.h, S.hd), M.black, hx - S.w / 2 + t / 2, hy, zc, 0, 0, 0, null, { uv: 3 });
+  cpAdd(Box(t, S.h, S.hd), M.black, hx + S.w / 2 - t / 2, hy, zc, 0, 0, 0, null, { uv: 3 });
+  // inner bezel round the tube and the dark screen behind the radar picture
+  for (const [w, h, x, y] of [[S.w - 2 * t, (S.h - S.sh) / 2 - t, 0, (S.sh + S.h) / 4], [S.w - 2 * t, (S.h - S.sh) / 2 - t, 0, -(S.sh + S.h) / 4], [(S.w - S.sw) / 2 - t, S.sh, -(S.sw + S.w) / 4, 0], [(S.w - S.sw) / 2 - t, S.sh, (S.sw + S.w) / 4, 0]])
+    cpAdd(Box(w, h, .003), M.darker, hx + x, hy + y, z0 + .0045);
+  cpAdd(new THREE.PlaneGeometry(S.sw, S.sh), M.screen, hx, hy, z0 + .0015);
+  cpAdd(Box(.003, .022, .02), M.metal, hx - s * (S.w / 2 - t - .0015), hy - .012, z0 + .022); // small aluminium plate on the outboard wall
+  // copper knurled knob on a short stem at the upper outboard edge, angled outwards
+  const a = s * 0.78, kx = cx - Math.sin(a) * (S.r + .004), ky = cy + Math.cos(a) * (S.r + .004);
+  const knob = new THREE.Group(); knob.position.set(kx, ky, z0 - .022); knob.rotation.set(-.35, 0, a); cpRoot.add(knob); knob.userData.merge = true;
+  cpAdd(Cyl(.0045, .0045, .02, 10), M.knob, 0, .008, 0, 0, 0, 0, knob); cpAdd(Cyl(.012, .012, .028, 18), M.copper, 0, .03, 0, 0, 0, 0, knob);
+  cpAdd(Cyl(.0122, .0122, .002, 18), M.copperDk, 0, .0445, 0, 0, 0, 0, knob);
+  // mounting block on top and face screws
+  cpAdd(Box(.03, .022, .03), M.black, cx, cy + S.r + .006, DF + .02, 0, 0, 0, null, { uv: 3 }); cpAdd(Box(.05, .008, .03), M.black, cx, cy + S.r - .002, DF + .02, 0, 0, 0, null, { uv: 3 });
+  for (const [dx, dy] of [[-.083, .02], [.083, .02], [0, -.087]]) cpAdd(Cyl(.0035, .0035, .002, 10), M.dark, cx + s * dx, cy + dy, z0 + .001, P2);
+}
 function holeTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 40, 2, 32, 36, 44); gr.addColorStop(0, '#020202'); gr.addColorStop(1, '#141618'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 
 const cpMats = {};
@@ -704,7 +736,7 @@ function buildCockpitT5() {
       screen: cpMat(0xffffff, { map: screenTex() }), hole: cpMat(0xffffff, { map: holeTex() }), bar: cpMat(0xffffff, { map: lightBarTex() }),
       glass: new THREE.MeshBasicMaterial({ color: 0xcfe6e0, transparent: true, opacity: .13, depthWrite: false, side: THREE.DoubleSide }),
       stripeY: cpMat(0xffffff, { map: stripeTex('#141414', '#d9ad25') }), stripe2: cpMat(0xffffff, { map: (() => { const t = stripeTex('#141414', '#d9ad25'); t.repeat.set(2, 3); return t; })() }),
-      ped: cpMat(0xffffff, { map: pedestalTex() }), lampRed: cpMat(0x7a1d1a), amberLens: cpMat(0x6e4a1c), paleBlue: cpMat(0xa9bfc6), green: cpMat(0x3f6b4a), darkBrown: cpMat(0x4a3c35)
+      ped: cpMat(0xffffff, { map: pedestalTex() }), copper: cpMat(0x8c5546), copperDk: cpMat(0x5a3329), lampRed: cpMat(0x7a1d1a), amberLens: cpMat(0x6e4a1c), paleBlue: cpMat(0xa9bfc6), green: cpMat(0x3f6b4a), darkBrown: cpMat(0x4a3c35)
     });
   }
   const M = cpMats, Box = (w, h, d) => new THREE.BoxGeometry(w, h, d), Cyl = (a, b, h, n) => new THREE.CylinderGeometry(a, b, h, n || 12);
@@ -734,13 +766,10 @@ function buildCockpitT5() {
     cpAdd(Box(x1 - x0, .004, .012), M.grey, (x0 + x1) / 2, -.195, DF + .006, 0, 0, 0, null, { uv: 4 });
     cpAdd(Box(x1 - x0, .004, .012), M.grey, (x0 + x1) / 2, -.342, DF + .006, 0, 0, 0, null, { uv: 4 });
   }
-  // radar display at the top left: round housing, square bezel, rubber visor
-  cpAdd(Cyl(.096, .096, .07, 28), M.black, -.13, -.15, DF + .035, Math.PI / 2, 0, 0, null, { uv: 3 });
-  cpAdd(new THREE.TorusGeometry(.093, .007, 6, 28), M.black, -.13, -.15, DF + .071, 0, 0, 0, null, { uv: 3 });
-  cpAdd(Box(.112, .1, .016), M.grey, -.13, -.155, DF + .078, 0, 0, 0, null, { uv: 4 });
-  for (const [w, h, x, y] of [[.1, .008, 0, .046], [.1, .008, 0, -.046], [.008, .1, -.05, 0], [.008, .1, .05, 0]]) cpAdd(Box(w, h, .03), M.knob, -.13 + x, -.155 + y, DF + .1);
-  cpAdd(new THREE.PlaneGeometry(.088, .082), M.screen, -.13, -.155, DF + .0865);
-  cpAdd(Cyl(.007, .007, .02, 10), M.knob, -.215, -.2, DF + .08, Math.PI / 2); cpAdd(Cyl(.006, .006, .012, 10), M.knob, -.045, -.205, DF + .08, Math.PI / 2);
+  // AI.23 radar indicators, from the owner's photos of a real one: black crackle-finish drum sitting on the coaming,
+  // a square open hood standing out from its face, a copper-coloured knurled knob at the upper outboard edge and a
+  // small mounting block on top. The pilot's and the instructor's are identical, mirrored about the cockpit centre.
+  for (const [cx, s] of SCOPES) scopeModel(cx, SCOPE_Y, s);
   // gyro gunsight on the coaming in front of the pilot, with its reflector glass
   cpAdd(Box(.088, .075, .12), M.black, .012, -.141, DF + .064, 0, 0, 0, null, { uv: 3 });
   cpAdd(Box(.06, .045, .004), M.dark, .012, -.135, DF + .125);
@@ -750,7 +779,7 @@ function buildCockpitT5() {
   const glass = cpAdd(new THREE.PlaneGeometry(.07, .058), M.glass, .012, -.075, DF + .095, -.35, 0, 0, null, { dyn: true, ro: 20 });
   cpAdd(Box(.03, .025, .03), M.red, .075, -.112, DF + .085); cpAdd(Cyl(.011, .011, .012, 14), M.metal, .1, -.112, DF + .1, Math.PI / 2); cpAdd(Cyl(.007, .007, .014, 10), M.red, .1, -.112, DF + .101, Math.PI / 2);
   // rubber boots over the right of the coaming removed at the owner's request (not instruments); smaller hood further right
-  cpAdd(Box(.1, .085, .1), M.black, .81, -.207, DF + .05, 0, 0, 0, null, { uv: 3 }); cpAdd(new THREE.PlaneGeometry(.084, .07), M.hole, .81, -.207, DF + .1005);
+
   // knobs and switches in 3D
   knobZ(.066, -.29, .0055, .012); knobZ(.29, -.333, .0065, .012); knobZ(.398, -.333, .0065, .012); cpAdd(Box(.02, .01, .008), M.dark, .342, -.336, DF + .005); // alt setting, HDG, SYN, ILS
   for (const [x, y] of [[.11, -.367], [.144, -.367], [.178, -.367], [.084, -.367]]) knobZ(x, y, .0075, .014);
@@ -867,8 +896,7 @@ function buildCockpitT5() {
   { const geo = new THREE.PlaneGeometry(1, STRIP.mid - STRIP.low); geo.translate(.5, 0, 0); // grows rightwards from the left stop
     cpDyn.ias = cpAdd(geo, cpMat(0xf3f1ea), STRIP.x0, (STRIP.mid + STRIP.low) / 2, DF + .004, 0, 0, 0, null, { dyn: true, ro: -8 }); cpDyn.ias.scale.x = .0001; }
   { const m = cpMat(0xffffff, { map: radarInit() });
-    cpDyn.radar = [cpAdd(new THREE.PlaneGeometry(.086, .08), m, -.13, -.155, DF + .0872, 0, 0, 0, null, { dyn: true, ro: -8 }),
-      cpAdd(new THREE.PlaneGeometry(.082, .068), m, .81, -.207, DF + .1012, 0, 0, 0, null, { dyn: true, ro: -8 })]; }
+    cpDyn.radar = SCOPES.map(([cx, s]) => cpAdd(new THREE.PlaneGeometry(SCOPE.sw, SCOPE.sh), m, cx + s * SCOPE.hx, SCOPE_Y + SCOPE.hy, DF + SCOPE.d + .0025, 0, 0, 0, null, { dyn: true, ro: -8 })); }
   cpDyn.flag = cpAdd(new THREE.CircleGeometry(.0028, 16), cpMat(0xd9781e), STRIP.x0 + .425 * (STRIP.x1 - STRIP.x0), -.1455, DF + .005, 0, 0, 0, null, { dyn: true, ro: -7 });
   // lamps
   const lamp = (key, x, y, w, h, on, round) => { const m = cpAdd(round ? new THREE.CircleGeometry(w / 2, 14) : new THREE.PlaneGeometry(w, h), cpMat(0x222222), x, y, DF + .005, 0, 0, 0, null, { dyn: true, ro: -9 }); cpDyn.lamps[key] = { m, on: new THREE.Color(on), off: new THREE.Color(0x2a2522) }; };
