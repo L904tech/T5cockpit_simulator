@@ -217,3 +217,6 @@ If the headset shows an old version, add ?v=NNNN to the address.
 
 ## 19 Dec 2026 - sight marker through the glass only
 - Marker now drawn where the boresight ray from the current eye meets the reflector glass, scaled for an outer ring of about 1.1 degrees radius, and clipped by four planes through the eye and the glass edges (renderer.localClippingEnabled), so it is only seen through the glass and still stays on the target as the head moves. Marker mesh is in the scene root.
+
+## 19 Dec 2026 - control sticks from photos
+- Both sticks rebuilt: S-bent black column with silver wear (gripW), grey fabric gaiter with ribs and hose clip, cast black grip with forward-overhanging head, engraved trim cross on top (trimTopTex), ringed thumb button (ringsTex) and knurled rollers on the pilot side, FD/OFF/AP selector on the right, trigger, chrome brake lever on its pivot. Still tilt with the stick input.

@@ -87,7 +87,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="reset">Scramble</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 19 Dec 14:30 (sight marker smaller, only seen through the glass)</p>
+  <p class="attr">Version 19 Dec 15:00 (control sticks modelled on the real grips)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -744,6 +744,21 @@ function iasFaceTex() { // face of the LFS sighthead: I.A.S. HIGH / LOW range di
   for (const [x, y] of [[18, 18], [366, 18], [18, 238], [366, 238], [352, 130]]) { g.fillStyle = '#2b2d30'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.strokeStyle = '#08090a'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 5, y); g.lineTo(x + 5, y); g.stroke(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+function trimTopTex() { // top of the stick grip: worn black with the engraved trim cross
+  const c = document.createElement('canvas'); c.width = 128; c.height = 160; const g = c.getContext('2d'), r = rng(9);
+  g.fillStyle = '#161718'; g.fillRect(0, 0, 128, 160); wearRect(g, r, 0, 0, 128, 160, 5, 1.6, ['#8b8f92', '#a5a8aa', '#6c7073']);
+  g.strokeStyle = '#d9d7cf'; g.fillStyle = '#d9d7cf'; g.lineWidth = 3; g.beginPath(); g.moveTo(64, 22); g.lineTo(64, 138); g.moveTo(20, 80); g.lineTo(108, 80); g.stroke();
+  const ah = (x, y, a) => { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, 0); g.lineTo(-7, 10); g.lineTo(7, 10); g.fill(); g.restore(); };
+  ah(64, 16, 0); ah(64, 144, Math.PI); ah(14, 80, -Math.PI / 2); ah(114, 80, Math.PI / 2);
+  for (const y of [52, 108]) { g.beginPath(); g.moveTo(56, y); g.lineTo(72, y); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function ringsTex() { // the ringed thumb button
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = '#8f9396'; g.fillRect(0, 0, 64, 64);
+  for (let r = 30; r > 2; r -= 5) { g.strokeStyle = '#3c3f42'; g.lineWidth = 2; g.beginPath(); g.arc(32, 32, r, 0, 7); g.stroke(); g.strokeStyle = '#c4c7c9'; g.lineWidth = 1; g.beginPath(); g.arc(31, 31, r - 1.5, 3.4, 5.2); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 function holeTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 40, 2, 32, 36, 44); gr.addColorStop(0, '#020202'); gr.addColorStop(1, '#141618'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 
 const cpMats = {};
@@ -764,7 +779,8 @@ function buildCockpitT5() {
       screen: cpMat(0xffffff, { map: screenTex() }), hole: cpMat(0xffffff, { map: holeTex() }), bar: cpMat(0xffffff, { map: lightBarTex() }),
       glass: new THREE.MeshBasicMaterial({ color: 0xcfe6e0, transparent: true, opacity: .13, depthWrite: false, side: THREE.DoubleSide }),
       stripeY: cpMat(0xffffff, { map: stripeTex('#141414', '#d9ad25') }), stripe2: cpMat(0xffffff, { map: (() => { const t = stripeTex('#141414', '#d9ad25'); t.repeat.set(2, 3); return t; })() }),
-      ped: cpMat(0xffffff, { map: pedestalTex() }), iasFace: cpMat(0xffffff, { map: iasFaceTex() }),
+      ped: cpMat(0xffffff, { map: pedestalTex() }), gripW: cpMat(0xffffff, { map: wornTex(256, '#151618', ['#7d8184', '#9a9ea1', '#5f6366'], 41, .25) }),
+      gaiter: cpMat(0x6a6f72), chrome: cpMat(0xc9cdd0), knurl: cpMat(0x8e9295), trimTop: cpMat(0xffffff, { map: trimTopTex() }), rings: cpMat(0xffffff, { map: ringsTex() }), iasFace: cpMat(0xffffff, { map: iasFaceTex() }),
       lens: new THREE.MeshBasicMaterial({ color: 0x9fb4b0, transparent: true, opacity: .55 }), copper: cpMat(0x8c5546), copperDk: cpMat(0x5a3329), lampRed: cpMat(0x7a1d1a), amberLens: cpMat(0x6e4a1c), paleBlue: cpMat(0xa9bfc6), green: cpMat(0x3f6b4a), darkBrown: cpMat(0x4a3c35)
     });
   }
@@ -883,19 +899,32 @@ function buildCockpitT5() {
     cpAdd(Box(.016, .16, .02), M.metal, 0, .08, 0, 0, 0, 0, p); cpAdd(Box(.03, .045, .045), M.knob, 0, .165, 0, 0, 0, 0, p);
     cpDyn.thr.push(p);
   }
-  // two control columns with Lightning grips, rubber boots and taped columns
+  // two control columns, from the owner's photos of the real ones: S-bent black column with silver wear, grey fabric
+  // gaiter at the floor, cast black grip with the engraved trim cross on top, ringed thumb button and knurled rollers
+  // facing the pilot, FD/OFF/AP selector on the right, trigger in front and the chrome brake lever on its pivot
   for (const sx of [0, CP.seatX]) {
     const s = new THREE.Group(); s.position.set(sx, -.95, -.33); cpRoot.add(s);
-    cpAdd(Cyl(.013, .019, .42, 10), M.dark, 0, .21, 0, 0, 0, 0, s);
-    cpAdd(Cyl(.03, .07, .13, 14), M.darker, 0, .065, 0, 0, 0, 0, s); // rubber boot
-    cpAdd(Cyl(.022, .02, .1, 12), M.knob, 0, .38, 0, 0, 0, 0, s); // black tape
-    const gp = new THREE.Group(); gp.position.set(0, .47, -.008); gp.rotation.x = -.12; s.add(gp);
-    cpAdd(Box(.034, .1, .036), M.metal, 0, .02, 0, 0, 0, 0, gp);
-    cpAdd(Box(.05, .012, .012), M.metal, 0, .077, 0, 0, 0, 0, gp); cpAdd(Box(.012, .03, .012), M.metal, 0, .085, 0, 0, 0, 0, gp); // trim cross
-    cpAdd(Box(.008, .032, .016), M.metal, 0, .0, -.026, 0, 0, 0, gp); // trigger
-    cpAdd(Cyl(.006, .006, .012, 8), M.knob, .012, .055, .012, Math.PI / 2, 0, 0, gp);
-    cpAdd(Box(.006, .05, .006), M.metal, -.022, -.01, -.006, 0, 0, .25, gp); // brake lever
+    const col = new THREE.CatmullRomCurve3([new THREE.Vector3(0, .05, 0), new THREE.Vector3(0, .16, -.012), new THREE.Vector3(0, .27, .018), new THREE.Vector3(0, .36, .03), new THREE.Vector3(0, .44, .012)]);
+    cpAdd(new THREE.TubeGeometry(col, 24, .0165, 12, false), M.gripW, 0, 0, 0, 0, 0, 0, s);
+    cpAdd(Cyl(.03, .075, .17, 16, 1, true), M.gaiter, 0, .085, 0, 0, 0, 0, s); // fabric gaiter
+    for (let i = 0; i < 5; i++) cpAdd(new THREE.TorusGeometry(.068 - i * .009, .004, 5, 16), M.gaiter, 0, .03 + i * .028, 0, Math.PI / 2, 0, 0, s);
+    cpAdd(Cyl(.036, .032, .012, 16), M.metal, 0, .145, 0, 0, 0, 0, s); // hose clip round the top of the gaiter
     cpAdd(Cyl(.065, .065, .02, 16), M.darker, 0, .005, 0, 0, 0, 0, s);
+    const gp = new THREE.Group(); gp.position.set(0, .44, .012); gp.rotation.x = -.18; s.add(gp);
+    cpAdd(Cyl(.019, .017, .05, 14), M.gripW, 0, .02, 0, 0, 0, 0, gp); // neck
+    cpAdd(Box(.042, .085, .046), M.gripW, 0, .085, 0, 0, 0, 0, gp); // grip body
+    cpAdd(Box(.046, .016, .062), M.gripW, 0, .133, -.004, .12, 0, 0, gp); // head, overhanging forward
+    cpAdd(new THREE.PlaneGeometry(.04, .052), M.trimTop, 0, .1415, -.004, -Math.PI / 2 + .12, 0, 0, gp); // engraved trim cross
+    cpAdd(Box(.008, .028, .018), M.gripW, 0, .07, -.03, .25, 0, 0, gp); // trigger
+    // pilot's side: ringed thumb button, knurled rollers
+    cpAdd(Cyl(.011, .011, .012, 20), M.metal, -.006, .112, .027, Math.PI / 2, 0, 0, gp); cpAdd(new THREE.CircleGeometry(.0105, 20), M.rings, -.006, .112, .0332, 0, 0, 0, gp);
+    for (const x of [-.011, .009]) cpAdd(Cyl(.0055, .0055, .013, 14), M.knurl, x, .092, .028, 0, 0, Math.PI / 2, gp);
+    cpAdd(Cyl(.005, .005, .03, 14), M.knurl, 0, .129, .026, 0, 0, Math.PI / 2, gp); // roller pair under the head
+    // right side: FD / OFF / AP selector and its knurled knob
+    cpAdd(Box(.006, .03, .022), M.gripW, .024, .1, .008, 0, 0, 0, gp); cpAdd(Cyl(.0055, .0055, .016, 12), M.knurl, .034, .104, .014, 0, 0, Math.PI / 2, gp);
+    // chrome brake lever on its pivot at the lower right, angled down and forward
+    cpAdd(Cyl(.007, .007, .012, 12), M.chrome, .024, .045, .012, 0, 0, Math.PI / 2, gp);
+    cpAdd(Box(.008, .11, .006), M.chrome, .03, -.005, .025, -.45, 0, .08, gp);
     cpDyn.sticks.push(s);
   }
   // right-hand ejection seat: brown leather pads, buff harness, striped handles
