@@ -251,3 +251,4 @@ The sim can be tested in an emulated headset: Meta IWER (npm iwer, metaQuest3 / 
   After a Bear intercept GCI also gives a steer to the tanker. ?tanker=0 hides it.
 - Collision with the Victor crashes you back to the shed.
 
+- 20 Dec 18:15: drogue basket turned round (narrow at the coupling, rim aft towards the probe, spokes from coupling to rim); Victor wing roundels moved down onto the wing's top surface (y -0.235).

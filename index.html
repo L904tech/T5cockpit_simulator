@@ -88,7 +88,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="aarBtn" aria-pressed="false">Start at the tanker</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup. <b>Air-to-air refuelling:</b> a Victor tanker loiters off Mablethorpe at 20,000 ft with both hoses trailed. Join astern a basket and fly the probe (out to your left, ahead of the nose) into it; behind the basket your speed is matched for you, the stick is softened and a cue line says which way to go. Throttle back to disconnect. <b>Start at the tanker</b> puts you right behind it (set it before entering the headset).<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 20 Dec 18:30 (Victor tanker, air-to-air refuelling)</p>
+  <p class="attr">Version 20 Dec 18:15 (Victor tanker, air-to-air refuelling; basket and roundels fixed)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -2808,7 +2808,7 @@ function buildVictor() {
   const rc = document.createElement('canvas'); rc.width = rc.height = 128; { const g = rc.getContext('2d'); g.fillStyle = '#2f4a7a'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill(); g.fillStyle = '#b8323b'; g.beginPath(); g.arc(64, 64, 30, 0, 7); g.fill(); }
   const rM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(rc), transparent: true, alphaTest: .5, side: THREE.DoubleSide }); rM.map.colorSpace = THREE.SRGBColorSpace;
   for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), rM); r.position.set(sx * 2.03, .3, 3.5); r.rotation.y = sx * Math.PI / 2; r.renderOrder = 21; grp.add(r); }
-  for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), rM); r.position.set(sx * 12.5, .31, 5.2); r.rotation.x = -Math.PI / 2; r.renderOrder = 21; grp.add(r); }
+  for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), rM); r.position.set(sx * 12.5, -.235, 5.2); r.rotation.x = -Math.PI / 2; r.renderOrder = 21; grp.add(r); }
   // hoses (chains of short segments, re-laid every frame) and the drogues
   const SEGS = 14, hoseM = new THREE.MeshLambertMaterial({ color: 0x4a4d4f });
   const hoseSeg = new THREE.CylinderGeometry(.065, .065, 1, 8, 1, true);
@@ -2818,9 +2818,12 @@ function buildVictor() {
   for (let i = 0; i < 2; i++) {
     const d = new THREE.Group();
     const cpl = new THREE.Mesh(new THREE.CylinderGeometry(.13, .1, .55, 12), cplM); cpl.rotation.x = Math.PI / 2; cpl.position.z = .05; d.add(cpl);
-    const bask = new THREE.Mesh(new THREE.CylinderGeometry(.14, .42, .75, 20, 1, true), basketM); bask.rotation.x = Math.PI / 2; bask.position.z = .6; d.add(bask);
+    const bask = new THREE.Mesh(new THREE.CylinderGeometry(.42, .14, .75, 20, 1, true), basketM); bask.rotation.x = Math.PI / 2; bask.position.z = .6; d.add(bask); // wide end aft at the rim, narrow at the coupling
     const rim = new THREE.Mesh(new THREE.TorusGeometry(.42, .03, 6, 24), cplM); rim.position.z = .98; d.add(rim);
-    for (let k = 0; k < 8; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(.02, .02, .78), cplM); const a = k / 8 * Math.PI * 2; sp.position.set(Math.cos(a) * .28, Math.sin(a) * .28, .6); sp.rotation.set(-Math.sin(a) * .36, Math.cos(a) * .36, 0); d.add(sp); }
+    for (let k = 0; k < 8; k++) { // spokes from the coupling out to the rim
+      const a = k / 8 * Math.PI * 2, A = new THREE.Vector3(Math.cos(a) * .15, Math.sin(a) * .15, .24), B = new THREE.Vector3(Math.cos(a) * .41, Math.sin(a) * .41, .97);
+      const sp = new THREE.Mesh(new THREE.BoxGeometry(.02, .02, A.distanceTo(B)), cplM); sp.position.copy(A).add(B).multiplyScalar(.5); sp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), B.clone().sub(A).normalize()); d.add(sp);
+    }
     d.traverse(o => { if (o.isMesh) o.renderOrder = 20; }); grp.add(d); drogues.push(d);
     const L = new THREE.Mesh(new THREE.SphereGeometry(.12, 10, 6), new THREE.MeshBasicMaterial({ color: 0xffb000 }));
     L.position.copy(EXIT[i]).add(new THREE.Vector3(0, -.35, -.3)); L.renderOrder = 21; grp.add(L); lights.push(L);
