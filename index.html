@@ -85,9 +85,10 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <label class="thr">Throttle <input type="range" id="thr" min="0" max="100" value="0" aria-label="Throttle"></label>
     <button class="btn" id="rh" aria-pressed="false">Reheat</button>
     <button class="btn" id="reset">Scramble</button>
+    <button class="btn" id="aarBtn" aria-pressed="false">Start at the tanker</button>
   </div>
-  <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup.<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 19 Dec 16:00 (throttles, consoles, g-meter, compass, instructor panel, lower-left panel)</p>
+  <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup. <b>Air-to-air refuelling:</b> a Victor tanker loiters off Mablethorpe at 20,000 ft with both hoses trailed. Join astern a basket and fly the probe (out to your left, ahead of the nose) into it; behind the basket your speed is matched for you, the stick is softened and a cue line says which way to go. Throttle back to disconnect. <b>Start at the tanker</b> puts you right behind it (set it before entering the headset).<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
+  <p class="attr">Version 20 Dec 18:30 (Victor tanker, air-to-air refuelling)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -2293,7 +2294,7 @@ function buildAirframe() {
   { const se = st[st.length - 1], sh = new THREE.Shape(); for (let i = 0; i <= SEG; i++) { const [x, y] = ringPt(se, i / SEG * Math.PI * 2); i ? sh.lineTo(x, y) : sh.moveTo(x, y); }
     const cap = new THREE.ShapeGeometry(sh); cap.translate(0, 0, se.z); add(cap, dark);
     for (const [y, r] of [[-.92, .3], [-1.42, .3]]) { const p = new THREE.CylinderGeometry(r, r, .5, 20, 1, true); p.rotateX(Math.PI / 2); p.translate(0, y, se.z + .2); add(p, metal); } }
-  AFRM.hw = hw;
+  AFRM.hw = hw; addProbe();
 }
 function fitAirframe() {
   if (!AFRM) return;
@@ -2723,10 +2724,260 @@ function radarScene(g, N, dt) {
   g.fillStyle = '#ffd890'; g.fillRect(P(.842), P(scEl(tg ? clamp(tg.el, -10, 40) : 0)) - P(.017), P(.03), P(.034));
   if (locked) { g.fillStyle = 'rgba(255,179,64,.85)'; for (const x of [.27, .66]) g.fillRect(P(x - .035), P(.027), P(.07), P(.04)); g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${N / 26}px "Arial Narrow", Arial, sans-serif`; for (const x of [.27, .66]) g.fillText('W', P(x), P(.048)); }
 }
+/* ================= Victor K2 tanker and air-to-air refuelling (20 Dec 2026, identical in both repositories) ================= */
+// A Handley Page Victor K2 loiters on a long racetrack off Mablethorpe at 20,000 ft, 290 kt, trailing both wing hoses
+// from its Mk 20B pods. The Lightning's probe sits under the port wing and reaches forward past the nose, so you plug in
+// by putting the probe (out to your left) into the left- or right-hand basket.
+// Made easier than the real thing: inside the "astern" box behind a basket the speed is matched for you with a slow
+// closing rate, the stick is softened, the aircraft eases towards the tanker's attitude when you centre the stick, a cue
+// line gives LEFT/RIGHT/UP/DOWN to the basket, and anything within about a metre of the basket centre counts as a
+// contact. Once in contact you are held in formation while the fuel flows; throttle back (or airbrake) to disconnect.
+var TANK = null;
+var AAR = { assist: false, fine: 1, contact: null, done: false, told: false, cue: '', light: 'amber', drogue: 0, tStart: false };
+const AAR_URL = new URLSearchParams(location.search);
+AAR.tStart = AAR_URL.get('start') === 'tanker';
+const TANKER_ON = AAR_URL.get('tanker') !== '0';
+const PROBE_AF = new THREE.Vector3(-2.9, -0.8, -5.0);    // probe tip in the airframe frame: port side, ahead of the intake, seen through the left quarter panel
+const PROBE_BASE_AF = new THREE.Vector3(-2.6, -1.58, 6.3);  // where it leaves the underside of the port wing
+function addProbe() { // the refuelling probe on the airframe: a long tube with the nozzle, called after buildAirframe
+  if (!AFRM || !AFRM.grp) return;
+  if (AFRM.probe) { AFRM.grp.remove(AFRM.probe); AFRM.probe.traverse(o => o.geometry && o.geometry.dispose()); }
+  const g = new THREE.Group(), a = PROBE_BASE_AF, b = PROBE_AF, len = a.distanceTo(b);
+  const grey = new THREE.MeshLambertMaterial({ color: 0x6f767a }), dark = new THREE.MeshLambertMaterial({ color: 0x2b2e30 }), chrome = new THREE.MeshLambertMaterial({ color: 0xd8dcde, emissive: 0x222222 });
+  const tube = new THREE.CylinderGeometry(.055, .07, len, 12); tube.translate(0, len / 2, 0);
+  const tip = new THREE.CylinderGeometry(.045, .075, .32, 12); tip.translate(0, len + .16, 0);
+  const nz = new THREE.SphereGeometry(.05, 10, 6); nz.translate(0, len + .34, 0);
+  const pyl = new THREE.BoxGeometry(.09, .3, 1.5); // fairing that holds it under the wing
+  for (const [geo, m] of [[tube, grey], [tip, dark], [nz, chrome]]) { const mesh = new THREE.Mesh(geo, m); mesh.renderOrder = 22; g.add(mesh); }
+  g.position.copy(a); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+  const p = new THREE.Mesh(pyl, grey); p.position.set(a.x, a.y + .13, a.z - .4); p.renderOrder = 22;
+  const wrap = new THREE.Group(); wrap.add(g, p); AFRM.grp.add(wrap); AFRM.probe = wrap;
+}
+function victorMerge(list) { // [geometry, matrix, splitY|null, colourUp, colourLow] into one geometry with vertex colours
+  let n = 0; const gs = list.map(([g, m, sy, cu, cl]) => { const h = (g.index ? g.toNonIndexed() : g.clone()); h.deleteAttribute('uv'); h.applyMatrix4(m); h.computeVertexNormals(); n += h.attributes.position.count; return [h, sy, cu, cl]; });
+  const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3); let o = 0;
+  for (const [h, sy, cu, cl] of gs) {
+    const P = h.attributes.position, N = h.attributes.normal;
+    pos.set(P.array, o * 3); nrm.set(N.array, o * 3);
+    for (let i = 0; i < P.count; i++) { const c = sy === null ? cu : (N.getY(i) > .15 || P.getY(i) > sy) ? cu : cl; col[(o + i) * 3] = c.r; col[(o + i) * 3 + 1] = c.g; col[(o + i) * 3 + 2] = c.b; }
+    o += P.count; h.dispose();
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
+}
+function buildVictor() {
+  const grp = new THREE.Group(), M4 = (x, y, z, rx, ry, rz, sx, sy, sz) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0)), new THREE.Vector3(sx || 1, sy || 1, sz || 1));
+  const HEMP = new THREE.Color(0xc7ad84), GREY = new THREE.Color(0xb3b8ba), DARK = new THREE.Color(0x26292b), parts = [], dark = [];
+  const V2 = (x, y) => new THREE.Vector2(x, y);
+  // fuselage: 35 m, deep rounded nose with the glazed flight deck, tapering to the tail cone (nose towards -z)
+  const prof = [[0, -17.6], [.7, -17.4], [1.3, -16.8], [1.7, -15.6], [1.95, -13.8], [2.0, -11], [2.0, 6], [1.85, 10], [1.45, 13.5], [.95, 16.2], [.45, 17.6], [0, 17.9]].map(([r, y]) => V2(r, y));
+  const fus = new THREE.LatheGeometry(prof, 22); parts.push([fus, M4(0, 0, 0, Math.PI / 2, 0, 0, 1, 1.12, 1), 0, HEMP, GREY]);
+  dark.push([new THREE.SphereGeometry(1.25, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), M4(0, 1.35, -14.6, 0, 0, 0, 1.15, .62, 1.7)]); // flight deck glazing
+  dark.push([new THREE.CylinderGeometry(.11, .11, 4.2, 8), M4(0, 2.05, -17.4, Math.PI / 2)]);                // its own probe over the nose
+  dark.push([new THREE.BoxGeometry(1.5, .7, 3.6), M4(0, -2.0, -12.8)]);                                       // visual bomb-aimer's blister (faired)
+  // crescent wing: sweep about 50 degrees inboard, 40 through the middle, 30 outboard; 35 m span on the K2
+  const wingP = [[1.8, -7.4], [4.4, -4.2], [8.6, .2], [13.2, 3.9], [17.5, 6.7], [17.6, 8.6], [13.2, 8.3], [8.6, 7.8], [4.4, 7.6], [1.8, 7.8]];
+  const wing = new THREE.ExtrudeGeometry(new THREE.Shape(wingP.map(([x, z]) => V2(x, z))), { depth: .55, bevelEnabled: false });
+  parts.push([wing, M4(0, -.25, 0, Math.PI / 2), -.5, HEMP, GREY]); parts.push([wing, M4(0, -.25, 0, Math.PI / 2, 0, 0, -1, 1, 1), -.5, HEMP, GREY]);
+  // thick wing roots blended into the fuselage, with the engine intakes in their leading edges
+  for (const sx of [-1, 1]) {
+    parts.push([new THREE.BoxGeometry(3.4, 1.25, 10.5), M4(sx * 3.0, -.35, 1.6, 0, sx * -.12, 0), -.4, HEMP, GREY]);
+    dark.push([new THREE.BoxGeometry(2.9, .62, .5), M4(sx * 3.2, -.33, -3.8, 0, sx * -.62, 0)]);
+    dark.push([new THREE.CylinderGeometry(.42, .42, .3, 10), M4(sx * 2.3, -.35, 6.9, Math.PI / 2)]); // jet pipes in the trailing edge
+    dark.push([new THREE.CylinderGeometry(.42, .42, .3, 10), M4(sx * 3.4, -.35, 6.9, Math.PI / 2)]);
+  }
+  // tall swept fin with the tailplane on top, set with dihedral
+  const fin = new THREE.ExtrudeGeometry(new THREE.Shape([V2(9.5, 1.4), V2(14.8, 8.4), V2(17.3, 8.4), V2(18.0, 1.0)]), { depth: .38, bevelEnabled: false });
+  parts.push([fin, M4(.19, 0, 0, 0, -Math.PI / 2, 0), null, HEMP, HEMP]);
+  const tp = new THREE.ExtrudeGeometry(new THREE.Shape([V2(.2, 14.6), V2(7.2, 17.2), V2(7.2, 18.4), V2(.2, 18.0)]), { depth: .22, bevelEnabled: false });
+  parts.push([tp, M4(0, 8.45, 0, Math.PI / 2, 0, .17), 8.3, HEMP, GREY]); parts.push([tp, M4(0, 8.45, 0, Math.PI / 2, 0, -.17, -1, 1, 1), 8.3, HEMP, GREY]); // dihedral: tips up
+  dark.push([new THREE.SphereGeometry(.4, 10, 6), M4(0, 8.55, 14.0, 0, 0, 0, .8, .8, 2.4)]);            // bullet fairing on the fin tip
+  // Mk 20B refuelling pods under the outer wings
+  const POD_X = 13.4, EXIT = [];
+  for (const sx of [-1, 1]) {
+    const pod = new THREE.LatheGeometry([[0, -2.3], [.28, -2.1], [.42, -1.4], [.45, 0], [.42, 1.4], [.36, 2.0], [0, 2.1]].map(([r, y]) => V2(r, y)), 14);
+    parts.push([pod, M4(sx * POD_X, -1.05, 5.1, Math.PI / 2), null, GREY, GREY]);
+    parts.push([new THREE.BoxGeometry(.18, .5, 2.6), M4(sx * POD_X, -.6, 4.9), null, GREY, GREY]);
+    dark.push([new THREE.ConeGeometry(.28, .5, 10), M4(sx * POD_X, -1.05, 2.75, -Math.PI / 2)]);            // ram-air turbine nose
+    EXIT.push(new THREE.Vector3(sx * POD_X, -1.08, 7.25));
+  }
+  const skin = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const darkM = new THREE.MeshLambertMaterial({ color: DARK, side: THREE.DoubleSide });
+  const body = new THREE.Mesh(victorMerge(parts), skin), darkMesh = new THREE.Mesh(victorMerge(dark.map(([g, m]) => [g, m, null, DARK, DARK])), darkM);
+  for (const m of [body, darkMesh]) { m.renderOrder = 20; grp.add(m); }
+  // roundels (low-visibility red and blue) and the fin flash
+  const rc = document.createElement('canvas'); rc.width = rc.height = 128; { const g = rc.getContext('2d'); g.fillStyle = '#2f4a7a'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill(); g.fillStyle = '#b8323b'; g.beginPath(); g.arc(64, 64, 30, 0, 7); g.fill(); }
+  const rM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(rc), transparent: true, alphaTest: .5, side: THREE.DoubleSide }); rM.map.colorSpace = THREE.SRGBColorSpace;
+  for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), rM); r.position.set(sx * 2.03, .3, 3.5); r.rotation.y = sx * Math.PI / 2; r.renderOrder = 21; grp.add(r); }
+  for (const sx of [-1, 1]) { const r = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), rM); r.position.set(sx * 12.5, .31, 5.2); r.rotation.x = -Math.PI / 2; r.renderOrder = 21; grp.add(r); }
+  // hoses (chains of short segments, re-laid every frame) and the drogues
+  const SEGS = 14, hoseM = new THREE.MeshLambertMaterial({ color: 0x4a4d4f });
+  const hoseSeg = new THREE.CylinderGeometry(.065, .065, 1, 8, 1, true);
+  const hoses = new THREE.InstancedMesh(hoseSeg, hoseM, SEGS * 2); hoses.renderOrder = 20; hoses.frustumCulled = false; grp.add(hoses);
+  const drogues = [], lights = [];
+  const basketM = new THREE.MeshLambertMaterial({ color: 0xd9dcdc, side: THREE.DoubleSide, emissive: 0x1a1a1a }), cplM = new THREE.MeshLambertMaterial({ color: 0x3a3d3f });
+  for (let i = 0; i < 2; i++) {
+    const d = new THREE.Group();
+    const cpl = new THREE.Mesh(new THREE.CylinderGeometry(.13, .1, .55, 12), cplM); cpl.rotation.x = Math.PI / 2; cpl.position.z = .05; d.add(cpl);
+    const bask = new THREE.Mesh(new THREE.CylinderGeometry(.14, .42, .75, 20, 1, true), basketM); bask.rotation.x = Math.PI / 2; bask.position.z = .6; d.add(bask);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(.42, .03, 6, 24), cplM); rim.position.z = .98; d.add(rim);
+    for (let k = 0; k < 8; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(.02, .02, .78), cplM); const a = k / 8 * Math.PI * 2; sp.position.set(Math.cos(a) * .28, Math.sin(a) * .28, .6); sp.rotation.set(-Math.sin(a) * .36, Math.cos(a) * .36, 0); d.add(sp); }
+    d.traverse(o => { if (o.isMesh) o.renderOrder = 20; }); grp.add(d); drogues.push(d);
+    const L = new THREE.Mesh(new THREE.SphereGeometry(.12, 10, 6), new THREE.MeshBasicMaterial({ color: 0xffb000 }));
+    L.position.copy(EXIT[i]).add(new THREE.Vector3(0, -.35, -.3)); L.renderOrder = 21; grp.add(L); lights.push(L);
+  }
+  // a soft speck so it can be picked out at long range
+  const dc = document.createElement('canvas'); dc.width = dc.height = 32; { const g = dc.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.45, 'rgba(255,255,255,.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); }
+  const dot = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)), new THREE.PointsMaterial({ color: 0x4a4c48, size: 2, sizeAttenuation: false, map: new THREE.CanvasTexture(dc), transparent: true, depthWrite: false, opacity: .8 }));
+  dot.renderOrder = 19; dot.frustumCulled = false; grp.add(dot);
+  grp.visible = TANKER_ON; worldRoot.add(grp);
+  // racetrack off Mablethorpe, parallel to the coast (330/150), 60 km legs so there is plenty of straight to plug in on
+  const C = toLocal(53.42, .52), hu = 330 * D2R, R = 7000, L = 60000;
+  const T = { grp, hoses, drogues, lights, dot, EXIT, SEGS, C: new THREE.Vector3(C.x, 0, C.z), u: new THREE.Vector3(Math.sin(hu), 0, -Math.cos(hu)), n: new THREE.Vector3(Math.sin(hu + Math.PI / 2), 0, -Math.cos(hu + Math.PI / 2)),
+    R, L, P: 2 * L + 2 * Math.PI * R, V: 150, ALT: 6100, s: L * .3, hdg: hu, bank: 0, hold: false, vel: new THREE.Vector3(),
+    dro: [new THREE.Vector3(), new THREE.Vector3()], _m: new THREE.Matrix4(), _q: new THREE.Quaternion(), _iq: new THREE.Quaternion() };
+  const st = bearPath(T, T.s); grp.position.set(st.p.x, T.ALT, st.p.z); T.hdg = st.h;
+  return T;
+}
+const _tv = new THREE.Vector3(), _tw = new THREE.Vector3(), _tp = new THREE.Vector3(), _tq = new THREE.Quaternion(), _te = new THREE.Euler(0, 0, 0, 'YXZ'), _tu = new THREE.Vector3(0, 1, 0), _ts = new THREE.Vector3();
+function tankerLocal(world, out) { return out.copy(world).sub(TANK.grp.position).applyQuaternion(TANK._iq.copy(TANK.grp.quaternion).invert()); }
+function tankerWorld(local, out) { return out.copy(local).applyQuaternion(TANK.grp.quaternion).add(TANK.grp.position); }
+function probeWorld(out) { // probe tip in the world: airframe frame -> cockpit frame -> world
+  out.copy(PROBE_AF); if (AFRM && AFRM.grp) out.add(AFRM.grp.position);
+  return out.applyQuaternion(ac.q).add(ac.pos);
+}
+function layHose(T, i, D, t) { // quadratic curve from the pod exit, trailing back and drooping to the drogue at D
+  const E = T.EXIT[i], c = _ts.set(E.x, E.y - .6, E.z + 9);
+  let prev = E.clone();
+  for (let k = 1; k <= T.SEGS; k++) {
+    const u = k / T.SEGS, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), cc = u * u;
+    const p = new THREE.Vector3(a * E.x + b * c.x + cc * D.x, a * E.y + b * c.y + cc * D.y, a * E.z + b * c.z + cc * D.z);
+    const dir = p.clone().sub(prev), len = dir.length();
+    T._q.setFromUnitVectors(_tu, dir.normalize());
+    T._m.compose(prev.clone().add(p).multiplyScalar(.5), T._q, new THREE.Vector3(1, len, 1)); T.hoses.setMatrixAt(i * T.SEGS + k - 1, T._m);
+    prev = p;
+  }
+  // drogue faces back along the end of the hose
+  const d = T.drogues[i]; d.position.copy(D); d.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), D.clone().sub(c).normalize());
+}
+function tankerStart() { // airborne, engines running, 400 m behind and a little below the tanker
+  if (!TANK) return;
+  const T = TANK;
+  ac.standby = false; doors.t = 1; doors.opening = false; layoutDoors(1); ac.running = true; ac.startT = START_LEN + 10;
+  ac.onGround = false; ac.airT = 10; ac.crashed = 0; AAR.contact = null; AAR.done = false;
+  const g = AFRM && AFRM.grp ? AFRM.grp.position : _ts.set(0, 0, 0), D = T.EXIT[0];
+  tankerWorld(_tv.set(D.x - (g.x + PROBE_AF.x), D.y - 3.9 - (g.y + PROBE_AF.y) - 6, D.z + 19.5 + 200), ac.pos); // probe lined up on the port basket, 6 m low, 200 m back
+  _te.set(0, -T.hdg, 0); ac.q.setFromEuler(_te); ac.hdg = T.hdg; ac.pitch = 0; ac.bank = 0;
+  ac.v = T.V + 4; ac.thr = .62; ac.spool = .62; ac.reheat = false; syncRh(); $('thr').value = 62;
+  if (INTC) INTC.phase = 'skip';
+  showMsg('Victor tanker ahead, port hose trailed\nClose up behind the basket', 7);
+  gciSpeak('Lightning one, Tanker. Hoses trailed. Cleared astern the port hose.');
+  audioStartup();
+}
+function updateTanker(dt, t) {
+  AAR.assist = false; AAR.fine = 1; AAR.cool = Math.max(0, (AAR.cool || 0) - dt);
+  if (!TANK || !TANKER_ON) return;
+  const T = TANK, fly = !ac.onGround && ac.crashed <= 0;
+  // fly the racetrack by aiming at a point 3 km ahead on it; hold the present heading while someone is plugging in
+  const near = fly && T.grp.position.distanceTo(ac.pos) < 1500;
+  if (!near || !(AAR.contact || T.hold)) {
+    let best = T.s, bd = 1e12;
+    for (let k = -3; k <= 6; k++) { const s = T.s + k * 60, q = bearPath(T, s); const d = (q.p.x - T.grp.position.x) ** 2 + (q.p.z - T.grp.position.z) ** 2; if (d < bd) { bd = d; best = s; } }
+    T.s = best; const aim = bearPath(T, T.s + 3000).p;
+    const want = Math.atan2(aim.x - T.grp.position.x, -(aim.z - T.grp.position.z));
+    const d = ((want - T.hdg + Math.PI * 3) % (Math.PI * 2)) - Math.PI, rate = clamp(d * .6, -2.2 * D2R, 2.2 * D2R);
+    T.hdg += rate * dt; T.bank += (Math.atan(T.V * rate / G) - T.bank) * Math.min(1, dt * .8);
+  } else T.bank += (0 - T.bank) * Math.min(1, dt * .8);
+  bearFwd(T.hdg, T.vel).multiplyScalar(T.V);
+  T.grp.position.addScaledVector(T.vel, dt); T.grp.position.y = T.ALT + Math.sin(t * .23) * 1.5;
+  _te.set(0, -T.hdg, -T.bank); T.grp.quaternion.setFromEuler(_te); T.grp.updateMatrixWorld();
+  const dist = T.grp.position.distanceTo(ac.pos);
+  T.dot.visible = dist > 2500 && dist < 45000; T.dot.material.opacity = clamp(1.1 - dist / 45000, 0, .8);
+  // probe tip in the tanker's frame, and each basket's resting place (gentle bobbing)
+  probeWorld(_tw); const pl = tankerLocal(_tw, new THREE.Vector3());
+  for (let i = 0; i < 2; i++) {
+    const E = T.EXIT[i], D = T.dro[i];
+    D.set(E.x + Math.sin(t * .9 + i) * .22, E.y - 3.9 + Math.sin(t * 1.3 + i * 2) * .14, E.z + 19.5);
+    if (AAR.contact && AAR.contact.i === i) D.copy(pl).add(_ts.set(0, 0, -.1)); // pushed onto the probe
+  }
+  // nearest basket and where the probe is relative to it
+  const i = Math.abs(pl.x - T.dro[0].x) + Math.abs(pl.y - T.dro[0].y) < Math.abs(pl.x - T.dro[1].x) + Math.abs(pl.y - T.dro[1].y) ? 0 : 1;
+  const D = T.dro[i], lat = pl.x - D.x, ver = pl.y - D.y, gap = pl.z - D.z - .95; // gap: probe tip to the basket rim (behind = +)
+  AAR.drogue = i;
+  // collision with the tanker itself
+  if (fly && dist < 30) {
+    _tp.copy(ac.pos); const al = tankerLocal(_tp, _tp), ax = Math.abs(al.x), ay = Math.abs(al.y), az = al.z;
+    const hit = (ax < 2.2 && ay < 2.4 && az > -17.8 && az < 18) || (ax < 17.6 && ay < 1.0 && az > -7.5 + ax * .7 && az < 8.8) || (ax < .5 && al.y > 0 && al.y < 8.6 && az > 9.5 && az < 18.2);
+    if (hit) { ac.crashed = 3; ac.v = 0; AAR.contact = null; showMsg('Collided with the tanker!\nBack to the QRA shed…', 3); buzz(1, 300); return; }
+  }
+  // tell you about the tanker once the Bear is dealt with
+  if (fly && INTC && INTC.phase === 'done' && !AAR.told && t - INTC.doneT > 14) {
+    AAR.told = true; const st = Math.round(((Math.atan2(T.grp.position.x - ac.pos.x, -(T.grp.position.z - ac.pos.z)) / D2R) % 360 + 360) % 360 / 5) * 5 % 360;
+    showMsg(`Tanker on station off Mablethorpe\nSteer ${String(st).padStart(3, '0')}, angels 20`, 8);
+    gciSpeak(`Lightning one, Binbrook. Victor tanker on station off Mablethorpe. Steer ${sayDigits(String(st).padStart(3, '0'))}, angels two zero.`);
+  }
+  // ---- in contact: held in formation while the fuel flows ----
+  if (AAR.contact) {
+    const C = AAR.contact; C.t += dt;
+    ac.q.copy(T.grp.quaternion).multiply(C.qRel); tankerWorld(C.pos, ac.pos); ac.v = T.V;
+    _tv.set(0, 0, -1).applyQuaternion(ac.q); _ts.set(1, 0, 0).applyQuaternion(ac.q); _tw.set(0, 1, 0).applyQuaternion(ac.q);
+    ac.pitch = Math.asin(clamp(_tv.y, -1, 1)); ac.hdg = Math.atan2(_tv.x, -_tv.z); ac.bank = Math.atan2(-_ts.y, _tw.y);
+    const lb = Math.min(6500, Math.round(C.t / 25 * 6500 / 100) * 100);
+    if (C.t > 25 && !AAR.done) { AAR.done = true; showMsg('Refuelling complete, 6,500 lb taken on\nThrottle back to drop out of the basket', 8); gciSpeak('Lightning one, fuel complete. Cleared to disconnect.'); playFanfare(); }
+    AAR.light = 'green';
+    AAR.cue = AAR.done ? 'FUEL COMPLETE  THROTTLE BACK TO DISCONNECT' : `CONTACT  FUEL FLOWING  ${lb.toLocaleString('en-GB')} LB`;
+    if (ac.thr < C.thr - .12 || (ac.ab || 0) > .3 || ac.reheat) { // disconnect
+      AAR.contact = null; AAR.cool = 5; ac.v = T.V - 5; showMsg(AAR.done ? 'Disconnected. Well done!\nClear the tanker to port' : 'Disconnected\nMove back in behind the basket to try again', 5);
+      if (!AAR.done) AAR.light = 'amber';
+    }
+  } else if (fly && gap > -2 && gap < 260 && Math.abs(lat) < 30 && Math.abs(ver) < 25) {
+    // ---- astern the basket: matched speed, softer stick, and help to settle ----
+    AAR.assist = ac.thr > .1 && !ac.reheat; AAR.light = AAR.done ? 'green' : 'amber';
+    if (AAR.assist) {
+      AAR.fine = .4;
+      const lined = Math.hypot(lat, ver) < 2.5, close = gap < 25;
+      const clos = AAR.cool > 0 ? -4 : lined ? clamp(gap * .06, .7, 5) : close ? -1 : clamp((gap - 25) * .05, 0, 6); // creep in when lined up, hold back if not; drop back after a disconnect
+      ac.v += (T.V + clos - ac.v) * Math.min(1, dt * 1.6);
+      // ease towards the tanker's attitude while the stick is near the middle
+      const sIn = renderer.xr.isPresenting ? stick : AAR.lastIn || { p: 0, r: 0 };
+      if (Math.abs(sIn.p || 0) < .15 && Math.abs(sIn.r || 0) < .15) { ac.q.slerp(T.grp.quaternion, Math.min(1, dt * .6)); }
+      // the last few metres: a gentle pull onto the basket
+      if (gap < 40 && Math.hypot(lat, ver) < 6 && !(AAR.cool > 0)) {
+        const pull = Math.min(1, dt * .35); _tv.set(-lat * pull, -ver * pull, 0).applyQuaternion(T.grp.quaternion); ac.pos.add(_tv);
+      }
+      _tv.set(0, 0, -1).applyQuaternion(ac.q); _ts.set(1, 0, 0).applyQuaternion(ac.q); _tw.set(0, 1, 0).applyQuaternion(ac.q);
+      ac.pitch = Math.asin(clamp(_tv.y, -1, 1)); ac.hdg = Math.atan2(_tv.x, -_tv.z); ac.bank = Math.atan2(-_ts.y, _tw.y);
+    }
+    // lat/ver are probe minus basket: probe right of it means move LEFT, so say which way to go
+    const go = (lat > .3 ? `LEFT ${lat.toFixed(1)}` : lat < -.3 ? `RIGHT ${(-lat).toFixed(1)}` : 'ON LINE') + '  ' + (ver > .3 ? `DOWN ${ver.toFixed(1)}` : ver < -.3 ? `UP ${(-ver).toFixed(1)}` : 'ON LEVEL');
+    AAR.cue = `${i ? 'STBD' : 'PORT'} BASKET ${Math.max(0, gap).toFixed(0)}M  ${go}${AAR.assist ? '' : '  (ASSIST OFF)'}`;
+    // contact: probe inside about a metre of the basket centre as it reaches the rim
+    if (gap < .3 && gap > -1.5 && Math.hypot(lat, ver) < 1.0 && !AAR.done && !(AAR.cool > 0)) {
+      _tp.copy(ac.pos); const pos = tankerLocal(_tp, new THREE.Vector3());
+      pos.x -= lat; pos.y -= ver; pos.z -= gap + .15; // settle the probe right into the coupling
+      AAR.contact = { i, t: 0, pos, qRel: T._iq.copy(T.grp.quaternion).invert().multiply(ac.q).clone(), thr: ac.thr };
+      showMsg('Contact!\nFuel flowing, hold it there', 5); buzz(.7, 120); gciSpeak('Contact. Fuel flowing.');
+    } else if (gap < -1.5 && Math.hypot(lat, ver) < 3) { ac.v = Math.min(ac.v, T.V - 3); } // missed: drop back
+  } else {
+    AAR.light = AAR.done ? 'green' : 'amber';
+    if (fly && dist < 9000) {
+      const st = Math.round(((Math.atan2(T.grp.position.x - ac.pos.x, -(T.grp.position.z - ac.pos.z)) / D2R) % 360 + 360) % 360 / 5) * 5 % 360;
+      AAR.cue = `TANKER ${(dist / 1852).toFixed(1)}NM  STEER ${String(st).padStart(3, '0')}  ANGELS 20  JOIN ASTERN A BASKET`;
+    } else AAR.cue = '';
+  }
+  if (AAR.cue) showGci(AAR.cue); else if (AAR.prevCue) showGci('');
+  AAR.prevCue = AAR.cue; T.hold = near && (AAR.assist || !!AAR.contact);
+  // hoses and drogues (only worth re-laying when near), pod lights
+  if (dist < 6000) { for (let k = 0; k < 2; k++) layHose(T, k, T.dro[k], t); T.hoses.instanceMatrix.needsUpdate = true; }
+  T.hoses.visible = T.drogues[0].visible = T.drogues[1].visible = dist < 6000;
+  const lc = AAR.light === 'green' ? 0x22ff44 : AAR.light === 'red' ? 0xff2a20 : 0xffb000;
+  T.lights.forEach((L, k) => L.material.color.setHex(AAR.contact && AAR.contact.i !== k ? 0xffb000 : lc));
+}
+try { TANK = buildVictor(); } catch (e) { console.error(e); TANK = null; }
 AFRM = { grp: new THREE.Group() }; cockpit.add(AFRM.grp); fitAirframe();
 INTC = { phase: 'idle', t0: 0, next: 0, gciText: null }; showGci('');
 try { BEAR = buildBear(); } catch (e) { console.error(e); BEAR = null; }
 window.T5x = { get ac() { return ac; }, get BEAR() { return BEAR; }, get INTC() { return INTC; }, AFRM, bearPath, cockpit, renderer };
+window.T5x.TANK = TANK; window.T5x.AAR = AAR; window.T5x.tankerStart = tankerStart;
 
 /* ================= aircraft ================= */
 const ac = { q: new THREE.Quaternion(), pos: new THREE.Vector3(), hdg: 0, pitch: 0, bank: 0, v: 0, thr: 0, spool: 0, reheat: false, onGround: true, crashed: 0, running: false, startT: 0 };
@@ -2740,6 +2991,7 @@ function resetAircraft(quick) {
   $('thr').value = 0; syncRh();
   if (quick === true) readyInShed(); else if (quick === 'standby') standby(); else scramble();
   interceptReset();
+  if (AAR && AAR.tStart && quick !== 'standby') tankerStart(); // 'Start at the tanker' mode
 }
 function standby() {
   doors.t = 0; doors.opening = false; layoutDoors(0);
@@ -3092,6 +3344,8 @@ function syncRh() { const b = $('rh'); b.classList.toggle('on', ac.reheat); b.se
 $('thr').addEventListener('input', e => { ac.thr = e.target.value / 100; initAudio(); });
 $('rh').addEventListener('click', () => { initAudio(); toggleReheat(); });
 $('reset').addEventListener('click', () => resetAircraft());
+$('aarBtn').setAttribute('aria-pressed', String(AAR.tStart));
+$('aarBtn').addEventListener('click', () => { AAR.tStart = !AAR.tStart; $('aarBtn').setAttribute('aria-pressed', String(AAR.tStart)); if (!renderer.xr.isPresenting) resetAircraft(AAR.tStart ? undefined : true); });
 $('min').addEventListener('click', () => { const s = $('sheet').classList.toggle('small'); $('min').textContent = s ? '+' : '–'; });
 const enterBtn = $('enter');
 async function enterXR(mode) {
@@ -3154,7 +3408,8 @@ renderer.setAnimationLoop((time, frame) => {
   let input = { p: 0, r: 0 };
   if (renderer.xr.isPresenting) input = readXR(dt, frame);
   else { camera.position.set(0, 0, 0); camera.rotation.set(-4 * D2R, 0, 0); input = readPreview(dt); }
-  if (!xr.cal) stepFlight(dt, input.p, input.r, input.brake || 0);
+  AAR.lastIn = input;
+  if (!xr.cal) stepFlight(dt, input.p * AAR.fine, input.r * AAR.fine, input.brake || 0); // softer stick astern the tanker
   if (!renderer.xr.isPresenting && !xr.cal) { $('thr').value = Math.round(ac.thr * 100); }
   // runway rumble and low-speed buffet through the stick
   if (renderer.xr.isPresenting && !xr.cal) {
@@ -3162,7 +3417,7 @@ renderer.setAnimationLoop((time, frame) => {
     else if (!ac.onGround && ac.v < 80) buzz(.25, 18);
   }
   if (!xr.cal) { updateDoors(dt); updateStart(dt); }
-  updateBeacons(now / 1000); updatePapi(); updateIntercept(dt, now / 1000);
+  updateBeacons(now / 1000); updatePapi(); updateIntercept(dt, now / 1000); if (!xr.cal) updateTanker(dt, now / 1000);
   applyAircraft();
   updateCockpitT5(dt, renderer.xr.isPresenting ? stick : input);
   updateClouds(ac.pos.x, ac.pos.z);

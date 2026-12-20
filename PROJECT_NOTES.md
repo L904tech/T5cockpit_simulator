@@ -229,3 +229,25 @@ If the headset shows an old version, add ?v=NNNN to the address.
 
 ## Headset emulator testing (19 Dec)
 The sim can be tested in an emulated headset: Meta IWER (npm iwer, metaQuest3 / metaQuest2 presets) plus @iwer/sem room captures, injected with Playwright before the page loads (installRuntime({forceInstall:true}), installSEM). Controller buttons are pressed with __dev.controllers.right.updateButtonValue('a-button'|'trigger', 1/0). Checked: Q3 VR, Q3 mixed reality and Q2 VR all enter, run setup and start engines with no page errors.
+
+## 20 Dec 2026 - Victor K2 tanker and air-to-air refuelling (owner's photos and request)
+- buildVictor(): Handley Page Victor K2 in hemp over light grey, about 35 m long and 35 m span: crescent wing (about 50/40/30 degree
+  sweep), thick roots with the intakes, tall fin with the dihedral tailplane on top, glazed nose with its own probe,
+  low-vis roundels. Mk 20B pods under the outer wings (x +/-13.4) each trail a hose (14 instanced segments, re-laid each
+  frame on a curve) to a drogue basket about 20 m behind and 4 m below the pod; pod lights amber (ready) / green (fuel flowing).
+- Loiters off Mablethorpe (centre 53.42N 0.52E), racetrack along 330/150 with 60 km legs and 7 km turns, 20,000 ft,
+  150 m/s (290 kt); it flies the track by pure pursuit and holds its heading while the player is astern or in contact.
+- Lightning probe on the airframe (addProbe, called from buildAirframe): from under the port wing (-2.6, -1.58, 6.3) to a tip at
+  (-2.9, -0.8, -5.0) in the airframe frame, ahead of the intake, seen through the left quarter panel.
+- Made easier (owner: "quite a difficult manoeuvre"): inside the box astern a basket (260 m back, +/-30 m across, +/-25 m
+  up/down) the speed is matched with a slow closing rate (faster when lined up, held back when not), stick rates x0.4,
+  attitude eases towards the tanker's when the stick is centred, a gentle pull onto the basket inside 40 m / 6 m, and
+  contact within 1 m of the basket centre. GCI line shows PORT/STBD BASKET range and LEFT/RIGHT/UP/DOWN in metres.
+  Throttle to idle or reheat turns the assist off.
+- Contact: held in formation with the tanker (pose stored in its frame), basket follows the probe, counter to 6,500 lb
+  over 25 s, then "Throttle back to disconnect"; throttle back 12% (or airbrakes, or reheat) disconnects, then 5 s of
+  dropping back before it can catch again. Just the hook-up for now; no fuel model yet (owner: add later).
+- "Start at the tanker" button (or ?start=tanker): every scramble/restart puts you 200 m behind the port basket, 6 m low.
+  After a Bear intercept GCI also gives a steer to the tanker. ?tanker=0 hides it.
+- Collision with the Victor crashes you back to the shed.
+
