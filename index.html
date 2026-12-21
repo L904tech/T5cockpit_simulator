@@ -88,7 +88,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="aarBtn" aria-pressed="false">Start at the tanker</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup. <b>Air-to-air refuelling:</b> a Victor tanker loiters off Mablethorpe at 20,000 ft with both hoses trailed. Join astern a basket and fly the probe (out to your left, ahead of the nose) into it; behind the basket your speed is matched for you, the stick is softened and a cue line says which way to go. Throttle back to disconnect. <b>Start at the tanker</b> puts you right behind it (set it before entering the headset).<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 21 Dec 16:00 (Spurn Point back)</p>
+  <p class="attr">Version 21 Dec 16:15 (distant land colour)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1278,7 +1278,9 @@ function groundMesh(mat, order) {
   mat.depthWrite = false; mat.transparent = false;
   const m =new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); m.renderOrder = order; worldRoot.add(m); groundLayers.push(m); return m;
 }
-const base = groundMesh(new THREE.MeshBasicMaterial({ color: 0x6d8a52 }), 0);
+// Land beyond the drawn map and imagery (Norfolk across the Wash, the fens, the west). A muted green like the satellite
+// land: the old bright 0x6d8a52 hazed to a pale yellow-green block far out over the sea.
+const base = groundMesh(new THREE.MeshBasicMaterial({ color: 0x505f3e }), 0);
 base.rotation.x = -Math.PI / 2; base.scale.set(900000, 900000, 1);
 const seaFar = groundMesh(new THREE.MeshBasicMaterial({ color: 0x284455 }), 1);
 { const a = toLocal(56, 0.9), b = toLocal(52, 6); seaFar.rotation.x = -Math.PI / 2; seaFar.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2); seaFar.scale.set(b.x - a.x, b.z - a.z, 1); }
