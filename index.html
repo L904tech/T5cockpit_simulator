@@ -88,7 +88,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="aarBtn" aria-pressed="false">Start at the tanker</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup. <b>Air-to-air refuelling:</b> a Victor tanker loiters off Mablethorpe at 20,000 ft with both hoses trailed. Join astern a basket and fly the probe (out to your left, ahead of the nose) into it; behind the basket your speed is matched for you, the stick is softened and a cue line says which way to go. Throttle back to disconnect. <b>Start at the tanker</b> puts you right behind it (set it before entering the headset).<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 21 Dec 13:15 (terrain flicker fix)</p>
+  <p class="attr">Version 21 Dec 16:00 (Spurn Point back)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -2619,7 +2619,13 @@ function seaMask() {
   try { g.filter = 'blur(14px)'; } catch (e) {}
   g.fillStyle = '#fff'; g.beginPath();
   [[52.9, -2], ...COAST_S, ...COAST_N, [54.9, -2]].forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); });
-  g.closePath(); g.fill(); g.filter = 'none';
+  g.closePath(); g.fill();
+  // Spurn Point: a thin spit reaching about 5 km out from the outline above, so the blurred mask alone painted it over
+  // as sea. Drawn in as a narrow, slightly softened strip (about 600 m wide) from Kilnsea to the lighthouse bulb.
+  try { g.filter = 'blur(2px)'; } catch (e) {}
+  g.strokeStyle = '#fff'; g.lineWidth = 4; g.lineCap = g.lineJoin = 'round'; g.beginPath();
+  [[53.632, 0.135], ...SPURN, [53.5745, 0.111]].forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+  g.stroke(); g.filter = 'none';
   SEAMASK = new THREE.CanvasTexture(c); SEAMASK.minFilter = THREE.LinearFilter; SEAMASK.generateMipmaps = false;
   return SEAMASK;
 }
