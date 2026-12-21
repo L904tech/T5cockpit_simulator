@@ -253,3 +253,18 @@ The sim can be tested in an emulated headset: Meta IWER (npm iwer, metaQuest3 / 
 
 - 20 Dec 18:15: drogue basket turned round (narrow at the coupling, rim aft towards the probe, spokes from coupling to rim); Victor wing roundels moved down onto the wing's top surface (y -0.235).
 - 21 Dec 11:00: Victor navigation lights (red port tip, green starboard tip, white tail) and double-flashing red beacons above and below, as fixed-size glow points (lightMat) visible far off. Tanker steer on the GCI line inside 20 km always, and out to 45 km unless the Bear intercept is vectoring. Probe fixing moved fully under the port wing (wing y -1.58..-1.42; tube base y -1.73; fairing -1.585..-1.725). Sea carried on beyond the drawn map/imagery (SEA_SOUTH: the Wash, Norfolk, Suffolk, Thames, Kent; SEA_NORTH: Durham, Northumberland to the Forth) so it reaches the horizon.
+
+## 21 Dec 2026 - terrain heights (owner: 2x exaggeration, both versions)
+- tools/build_terrain.py (run by the Pages workflow; failure is non-fatal and leaves flat ground) downloads AWS Terrain Tiles
+  (terrarium, zoom 10, about 95 m) and writes terrain/heights.bin (int16 metres, 460x480 lat/lon grid over 54.85-52.95N,
+  1.70W-1.00E, row 0 north, sea 0) and terrain/meta.json.
+- In the app (terrain block after updateImagery): heights x2 (?exag=1 for true), taken relative to Binbrook's own height
+  near the airfield (blending out by about 24 km), dead level within 1.2-6 km of the runway and approach lights, faded
+  to 0 over the last 9 km to the edge of the drawn map. ?terrain=0 keeps flat ground.
+- The map-covering ground layers (drawn map, grain, satellite overview and close-ups) are rebuilt as grids on one shared
+  lattice (every 2nd grid point here, every 3rd on the Quest 2), so all layers share one surface; they now write depth
+  with polygonOffset (units 14 - renderOrder) so hills hide what is behind them and layers still paint in order.
+  Base, sea, airfield, runway and QRA floors stay flat and depth-less as before. Picture layers get sun shading per
+  vertex (slopes facing the sun lighter). Landmarks are lifted to the ground height. Flying into ground more than 3 m
+  high is a crash (Flew into high ground).
+- Tested only with made-up heights here; the real grid comes from the build.
