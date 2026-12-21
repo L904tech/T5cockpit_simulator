@@ -268,6 +268,11 @@ The sim can be tested in an emulated headset: Meta IWER (npm iwer, metaQuest3 / 
   vertex (slopes facing the sun lighter). Landmarks are lifted to the ground height. Flying into ground more than 3 m
   high is a crash (Flew into high ground).
 - Tested only with made-up heights here; the real grid comes from the build.
+- 21 Dec 13:15 flicker fix (owner saw slight flashing in the terrain on the Quest 3): the layers were 1 polygonOffset
+  unit apart, less than the depth rounding far out with near 0.1 m. Now only the drawn map (mapMesh) writes depth
+  (offset +1/+2); every other ground layer above it (pictures, grain, airfield, runway, QRA floors) only tests depth,
+  pulled forward (-1/-4), and paints in renderOrder. Patch vertices use latticeH (the shared lattice's own triangles)
+  so layer edges lie on the same surface as the layers under them.
 
 ## 21 Dec 2026 - more landmarks (buildLandmarks2, after lightMat)
 - Lincoln Cathedral (147 m, crossing tower 83 m, west towers about 62 m), Belmont mast (351.7 m since 2010, guys, red

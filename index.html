@@ -88,7 +88,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="aarBtn" aria-pressed="false">Start at the tanker</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup. <b>Air-to-air refuelling:</b> a Victor tanker loiters off Mablethorpe at 20,000 ft with both hoses trailed. Join astern a basket and fly the probe (out to your left, ahead of the nose) into it; behind the basket your speed is matched for you, the stick is softened and a cue line says which way to go. Throttle back to disconnect. <b>Start at the tanker</b> puts you right behind it (set it before entering the headset).<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 21 Dec 12:30 (more landmarks)</p>
+  <p class="attr">Version 21 Dec 13:15 (terrain flicker fix)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -2288,6 +2288,18 @@ async function loadTerrain() {
   TER.top = top; TER.ok = true;
   return true;
 }
+// Height of the shared lattice surface itself (its two triangles per cell, split b-c as in terrainPatch). A layer's edge
+// rows fall between lattice lines; taking their height from this surface (not terrainH) keeps them on the same
+// triangles as the layers under them instead of a few metres above or below.
+function latticeH(x, z) {
+  const lx = TER.dx * TER.step, lz = TER.dz * TER.step, fx = (x - TER.x0) / lx, fz = (z - TER.z0) / lz;
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  const xa = TER.x0 + i * lx, za = TER.z0 + j * lz, xb = xa + lx, zc = za + lz;
+  if (u < 1e-6 && v < 1e-6) return terrainH(xa, za);
+  const hb = terrainH(xb, za), hc = terrainH(xa, zc);
+  if (u + v <= 1) { const ha = terrainH(xa, za); return ha + u * (hb - ha) + v * (hc - ha); }
+  const hd = terrainH(xb, zc); return hd + (1 - u) * (hc - hd) + (1 - v) * (hb - hd);
+}
 // A ground layer (axis-aligned rectangle in map space) rebuilt as a grid on the shared lattice, heights baked in.
 function terrainPatch(x0, x1, z0, z1, shade) {
   const lx = TER.dx * TER.step, lz = TER.dz * TER.step;
@@ -2297,7 +2309,7 @@ function terrainPatch(x0, x1, z0, z1, shade) {
   const sd = SUN.clone().normalize(), e = 120;
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, x = xs[i], z = zs[j];
-    pos[k * 3] = x; pos[k * 3 + 1] = terrainH(x, z); pos[k * 3 + 2] = z;
+    pos[k * 3] = x; pos[k * 3 + 1] = latticeH(x, z); pos[k * 3 + 2] = z;
     uv[k * 2] = (x - x0) / (x1 - x0); uv[k * 2 + 1] = (z1 - z) / (z1 - z0); // as the flat quad had them: v = 1 along the north edge
     if (col) { // hill shading: sunny slopes a little lighter, slopes away from the sun darker; level ground unchanged
       const gx = (terrainH(x + e, z) - terrainH(x - e, z)) / (2 * e), gz = (terrainH(x, z + e) - terrainH(x, z - e)) / (2 * e);
@@ -2316,12 +2328,23 @@ function drapeLayer(m) { // turn one flat map-covering layer into a terrain patc
   const shade = [2, 3, 4, 5, 7].includes(m.renderOrder); // the pictures, not the grain overlay (it multiplies over them)
   m.geometry.dispose(); m.geometry = terrainPatch(x0, x1, z0, z1, shade);
   m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1);
-  const mt = m.material; if (shade) mt.vertexColors = true; mt.depthWrite = true; mt.depthTest = true; mt.polygonOffset = true; mt.polygonOffsetFactor = 1; mt.polygonOffsetUnits = Math.max(1, 14 - m.renderOrder); mt.needsUpdate = true;
+  if (shade) { m.material.vertexColors = true; m.material.needsUpdate = true; }
   m.userData.draped = true;
 }
 function applyTerrain() {
   if (!TER.ok) return;
   for (const m of groundLayers) if (m !== base && m !== seaFar) drapeLayer(m);
+  // Depth for the hills: only the drawn map (the bottom layer, under all the others) writes depth, nudged back a little
+  // so buildings stand clear of it. Every layer above it (satellite pictures, grain, airfield, runway, QRA floors) only
+  // tests against that depth, pulled forward by a clear margin, and they paint over each other in renderOrder as on flat
+  // ground. Before, every layer wrote depth just one polygonOffset unit apart; far from the eye that is less than the
+  // Quest's depth rounding, so the layers flickered through each other.
+  for (const m of groundLayers) {
+    if (m === base || m === seaFar || m.renderOrder < 2) continue;
+    const mt = m.material, bottom = m === mapMesh;
+    mt.depthWrite = bottom; mt.depthTest = true; mt.polygonOffset = true;
+    mt.polygonOffsetFactor = bottom ? 1 : -1; mt.polygonOffsetUnits = bottom ? 2 : -4; mt.needsUpdate = true;
+  }
   for (const g of landmarks.children) g.position.y = terrainH(g.position.x, g.position.z); // Dock Tower, pier and the like sit on the ground
 }
 window.T5t = { TER, terrainH, toLocal }; // for testing
