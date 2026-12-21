@@ -268,3 +268,12 @@ The sim can be tested in an emulated headset: Meta IWER (npm iwer, metaQuest3 / 
   vertex (slopes facing the sun lighter). Landmarks are lifted to the ground height. Flying into ground more than 3 m
   high is a crash (Flew into high ground).
 - Tested only with made-up heights here; the real grid comes from the build.
+
+## 21 Dec 2026 - more landmarks (buildLandmarks2, after lightMat)
+- Lincoln Cathedral (147 m, crossing tower 83 m, west towers about 62 m), Belmont mast (351.7 m since 2010, guys, red
+  lights), Whitby Abbey ruins (east end lancets, north choir and transept walls, nave footings), The Deep in Hull (wedge
+  rising to its point over Sammy's Point), Drax (12 cooling towers 114 m in two groups of six, 259 m chimney, boiler
+  house, turbine hall), Flamborough Head lighthouse (26.5 m, white, Fl(4) W 15s), RAF Fylingdales pyramid (about 40 m).
+  Lifted onto the terrain like the earlier landmarks.
+- Lighting fix: the hemisphere and sun lights now hang on skyRoot (rotation only) far out along their directions. On
+  worldRoot they took their direction from Binbrook, so anything far from the airfield was lit from the side.

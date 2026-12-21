@@ -88,7 +88,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="aarBtn" aria-pressed="false">Start at the tanker</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup. <b>Air-to-air refuelling:</b> a Victor tanker loiters off Mablethorpe at 20,000 ft with both hoses trailed. Join astern a basket and fly the probe (out to your left, ahead of the nose) into it; behind the basket your speed is matched for you, the stick is softened and a cue line says which way to go. Throttle back to disconnect. <b>Start at the tanker</b> puts you right behind it (set it before entering the headset).<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 21 Dec 12:00 (terrain heights x2)</p>
+  <p class="attr">Version 21 Dec 12:30 (more landmarks)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1493,8 +1493,11 @@ const hangars = new THREE.Group();
   // technical site: four C-type hangars, the control tower with its lattice mast, and a workshop block
   worldRoot.add(hangars);
   try { buildTechSite(); } catch (e) { console.error(e); }
-  worldRoot.add(new THREE.HemisphereLight(0xdde8ff, 0x55603f, 1.6));
-  const sunL = new THREE.DirectionalLight(0xfff4e0, 1.6); sunL.position.copy(SUN); worldRoot.add(sunL);
+  // Lights hang on skyRoot (turns with the aircraft but does not move with it), placed far out along their directions,
+  // so the sun is from the south-west and the sky is overhead wherever you are. (On worldRoot they took their direction
+  // from Binbrook, so things far from the airfield, such as Lincoln Cathedral, were lit from the side.)
+  { const hl = new THREE.HemisphereLight(0xdde8ff, 0x55603f, 1.6); hl.position.set(0, 1e5, 0); skyRoot.add(hl); }
+  const sunL = new THREE.DirectionalLight(0xfff4e0, 1.6); sunL.position.copy(SUN).multiplyScalar(1e5); skyRoot.add(sunL);
 }
 
 function buildTechSite() {
@@ -1698,6 +1701,116 @@ const lightGlow = (() => { const c = document.createElement('canvas'); c.width =
   gr.addColorStop(.45, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c); })();
 const lightMat = (size, opacity) => new THREE.PointsMaterial({ size, opacity, sizeAttenuation: false, map: lightGlow, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+/* ================= more landmarks (21 Dec 2026, owner's request; identical in both repositories) ================= */
+// Lincoln Cathedral, Belmont mast, Whitby Abbey, The Deep (Hull), Drax power station, Flamborough Head lighthouse and
+// RAF Fylingdales. Built like the others (local x along the given bearing, y up) and lifted onto the terrain by
+// applyTerrain. Sizes from published figures; the shapes are simplified to what reads from the air.
+function buildLandmarks2() {
+  const lam = (o) => new THREE.MeshLambertMaterial(o);
+  const site = (lat, lon, bearing) => { const p = toLocal(lat, lon), g = new THREE.Group(); g.position.set(p.x, 0, p.z); g.rotation.y = (90 - (bearing || 90)) * D2R; landmarks.add(g); return g; };
+  const add = (g, geo, m, x, y, z, ry, rz) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); if (ry) o.rotation.y = ry; if (rz) o.rotation.z = rz; o.renderOrder = 20; g.add(o); return o; };
+  const box = (g, m, x0, x1, y0, y1, z0, z1) => add(g, new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), m, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  // pitched roof along x: a triangular prism from x0 to x1, eaves at y, ridge h above, across z0..z1
+  const roofX = (g, m, x0, x1, y, h, z0, z1) => { const s = new THREE.Shape([new THREE.Vector2(z0, 0), new THREE.Vector2(z1, 0), new THREE.Vector2((z0 + z1) / 2, h)]); const geo = new THREE.ExtrudeGeometry(s, { depth: x1 - x0, bevelEnabled: false }); geo.rotateY(Math.PI / 2); geo.translate(x0, y, 0); const o = new THREE.Mesh(geo, m); o.renderOrder = 20; g.add(o); return o; };
+  const roofZ = (g, m, z0, z1, y, h, x0, x1) => { const s = new THREE.Shape([new THREE.Vector2(x0, 0), new THREE.Vector2(x1, 0), new THREE.Vector2((x0 + x1) / 2, h)]); const geo = new THREE.ExtrudeGeometry(s, { depth: z1 - z0, bevelEnabled: false }); geo.translate(0, y, z0); const o = new THREE.Mesh(geo, m); o.renderOrder = 20; g.add(o); return o; };
+  const pts = (g, list, size) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap(p => p[0]), 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(list.flatMap(p => [p[1].r, p[1].g, p[1].b]), 3)); const P = new THREE.Points(geo, lightMat(size, 1)); P.renderOrder = 28; P.frustumCulled = false; g.add(P); return P; };
+
+  // ---- Lincoln Cathedral: 147 m long, nave 24 m high, crossing tower 83 m, west towers about 62 m, on the hill above the city.
+  {
+    const C = site(53.2344, -0.5361, 80), stone = lam({ color: 0xcbbf9e }), stone2 = lam({ color: 0xb9ac8b }), lead = lam({ color: 0x7c8184 });
+    box(C, stone, -55, 92, 0, 24, -7, 7);                       // nave and choir, the main vessel
+    box(C, stone2, -55, 92, 0, 14, -12, -7); box(C, stone2, -55, 92, 0, 14, 7, 12); // aisles
+    roofX(C, lead, -55, 92, 24, 9, -7, 7);
+    box(C, stone, 10, 22, 0, 24, -34, 34); roofZ(C, lead, -34, 34, 24, 8, 10, 22);   // main transept
+    box(C, stone, 52, 60, 0, 22, -26, 26); roofZ(C, lead, -26, 26, 22, 7, 52, 60);   // St Hugh's (east) transept
+    box(C, stone, 7, 25, 0, 83, -9, 9);                         // crossing tower
+    for (const [x, z] of [[7.6, -8.4], [24.4, -8.4], [7.6, 8.4], [24.4, 8.4]]) box(C, stone, x - 1, x + 1, 83, 90, z - 1, z + 1); // pinnacles
+    box(C, stone, -66, -56, 0, 30, -19, 19);                    // west front screen
+    for (const z of [-9, 9]) { box(C, stone, -64, -54, 0, 62, z - 5, z + 5); for (const [dx, dz] of [[-4.4, -4.4], [4.4, -4.4], [-4.4, 4.4], [4.4, 4.4]]) box(C, stone, -59 + dx - .8, -59 + dx + .8, 62, 67, z + dz - .8, z + dz + .8); }
+    add(C, new THREE.CylinderGeometry(10, 10, 18, 10), stone, 66, 9, -38);   // chapter house (ten-sided) with its conical roof
+    add(C, new THREE.ConeGeometry(11, 10, 10), lead, 66, 23, -38);
+    box(C, stone2, 60, 66, 0, 10, -30, -14);
+  }
+
+  // ---- Belmont transmitter: 351.7 m guyed tubular steel mast (shortened from 387.7 m in 2010), red warning lights.
+  {
+    const B = site(53.335861, -0.172, 90), steel = lam({ color: 0x8e9497 }), H = 351.7;
+    add(B, new THREE.CylinderGeometry(1.35, 1.35, 300, 10), steel, 0, 150, 0);          // tubular column
+    add(B, new THREE.CylinderGeometry(.7, 1.1, H - 300, 6), steel, 0, 300 + (H - 300) / 2, 0); // lattice top section
+    box(B, lam({ color: 0x9a968a }), -30, 10, 0, 8, 12, 30);                              // transmitter building
+    const gv = [];
+    for (const h of [60, 120, 180, 240, 300]) for (let k = 0; k < 3; k++) { const a = k * 2 * Math.PI / 3 + .3, R = 120 + h * .55; gv.push(0, h, 0, Math.cos(a) * R, 0, Math.sin(a) * R); }
+    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gv, 3));
+    const gl = new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: 0x6f7478, transparent: true, opacity: .7 })); gl.renderOrder = 20; B.add(gl);
+    const red = new THREE.Color(1, .1, .05);
+    pts(B, [70, 140, 210, 280, H].map(h => [[0, h + 1, 0], red]), 9);
+  }
+
+  // ---- Whitby Abbey: the ruined 13th-century church on the East Cliff - the tall east end with its tiers of lancets,
+  // the north choir and transept walls, and the low footings of the nave.
+  {
+    const W = site(54.4883, -0.6078, 78), ss = lam({ color: 0x9b8d78 }), ss2 = lam({ color: 0x8a7d69 });
+    // east end: five piers with the window openings between, bands across, and a gable
+    for (const z of [-11, -5.6, 0, 5.6, 11]) box(W, ss, 44, 47, 0, 30, z - 1.3, z + 1.3);
+    box(W, ss, 44, 47, 9, 11, -12.3, 12.3); box(W, ss, 44, 47, 19.5, 21, -12.3, 12.3);
+    roofZ(W, ss, -12.3, 12.3, 30, 8, 44, 47).scale.set(1, 1, 1);
+    // north side of the choir: arcade piers and the upper wall
+    for (let x = 6; x < 44; x += 6.5) box(W, ss, x, x + 2, 0, 22, 8.6, 11);
+    box(W, ss2, 6, 44, 15, 22, 8.6, 11);
+    // north transept: west wall and end wall
+    box(W, ss, -2, 6, 0, 24, 11, 34); box(W, ss2, -2, 6, 0, 24, 31, 34);
+    // nave and south walls as low footings
+    box(W, ss2, -60, -2, 0, 2.2, -11, -8.6); box(W, ss2, -60, -2, 0, 2.2, 8.6, 11); box(W, ss2, -62, -60, 0, 6, -11, 11);
+    box(W, ss2, 6, 44, 0, 3, -11, -8.6); box(W, ss2, -2, 6, 0, 4, -34, -11);
+    for (let x = -55; x < -4; x += 6.5) { box(W, ss2, x, x + 1.6, 0, 5, -10.5, -9); box(W, ss2, x, x + 1.6, 0, 7, 9, 10.5); }
+  }
+
+  // ---- The Deep, Hull (2002, Terry Farrell): angular aquarium rising to a sharp point over Sammy's Point,
+  // where the River Hull meets the Humber. Grey cladding with a band of glazing.
+  {
+    const D = site(53.7386, -0.3306, 190), clad = lam({ color: 0x9aa3a6 }), glass = lam({ color: 0x3f5f66, emissive: 0x0b1416 });
+    // side profile (x along the building towards the point, y up) extruded across its width, then pinched to the prow
+    const prof = new THREE.Shape([new THREE.Vector2(-48, 0), new THREE.Vector2(30, 0), new THREE.Vector2(44, 0), new THREE.Vector2(40, 34), new THREE.Vector2(-48, 9)]);
+    const geo = new THREE.ExtrudeGeometry(prof, { depth: 38, bevelEnabled: false }); geo.translate(0, 0, -19);
+    const pa = geo.attributes.position; for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), k = clamp((x + 10) / 54, 0, 1); pa.setZ(i, pa.getZ(i) * (1 - .82 * k)); } geo.computeVertexNormals();
+    add(D, geo, clad, 0, 0, 0);
+    const gb = new THREE.BoxGeometry(70, 3, .6), band = add(D, gb, glass, -4, 13, 18.6); band.rotation.z = .26;
+    box(D, lam({ color: 0x8c9396 }), -80, -48, 0, 10, -22, 14);   // business centre behind
+  }
+
+  // ---- Drax power station: 12 natural-draught cooling towers 114 m high in two groups of six (north and south),
+  // a 259 m chimney, the 76 m boiler house and the 400 m turbine hall.
+  {
+    const X = site(53.7358, -0.9964, 90), conc = lam({ color: 0xb4b2aa, side: THREE.DoubleSide }), blk = lam({ color: 0x6d6f70 }), clad = lam({ color: 0x8f969a });
+    const hyp = new THREE.LatheGeometry([[46, 0], [42, 20], [35, 50], [31, 80], [30.5, 92], [31.5, 105], [33, 114]].map(([r, y]) => new THREE.Vector2(r, y)), 28);
+    for (const zc of [-330, 330]) for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) add(X, hyp, conc, -110 + i * 110, 0, zc + (j ? 55 : -55));
+    add(X, new THREE.CylinderGeometry(10, 14, 259, 20), conc, 160, 129.5, 0);                 // chimney
+    add(X, new THREE.CylinderGeometry(10.1, 10.6, 12, 20), blk, 160, 253, 0);               // dark band at the top
+    box(X, clad, -40, 120, 0, 76, -70, 10);                                                 // boiler house
+    box(X, clad, -200, 200, 0, 32, 10, 52);                                                 // turbine hall
+  }
+
+  // ---- Flamborough Head lighthouse (1806): white round brick tower 26.5 m with double gallery and lantern,
+  // on the chalk cliffs; four white flashes every 15 s.
+  {
+    const F = site(54.116397, -0.082553, 90), white = lam({ color: 0xf2f1ec });
+    add(F, new THREE.CylinderGeometry(3.2, 4.4, 22, 20), white, 0, 11, 0);
+    add(F, new THREE.CylinderGeometry(4.3, 3.6, .9, 20), white, 0, 22.4, 0);
+    add(F, new THREE.CylinderGeometry(2.4, 2.4, 3, 14), lam({ color: 0x3b4448, emissive: 0x0d1012 }), 0, 24.4, 0);
+    add(F, new THREE.SphereGeometry(2.5, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), white, 0, 25.9, 0);
+    box(F, white, 8, 22, 0, 6, -6, 6);                                                      // keepers' buildings
+    const fl = pts(F, [[[0, 24.5, 0], new THREE.Color(1, 1, .9)]], 26);
+    fl.onBeforeRender = () => { const t = (performance.now() / 1000) % 15; fl.material.opacity = (t < 9 && (t % 2.2) < .35) ? 1 : 0; };
+  }
+
+  // ---- RAF Fylingdales: the three-sided truncated pyramid radar (about 40 m high) on Snod Hill, North York Moors.
+  {
+    const P = site(54.35889, -0.66972, 90), conc = lam({ color: 0xb8ae98 });
+    add(P, new THREE.CylinderGeometry(13.5, 34, 38, 3), conc, 0, 19, 0);
+    box(P, lam({ color: 0xa39a87 }), 45, 110, 0, 9, -30, 20); box(P, lam({ color: 0xa39a87 }), -90, -40, 0, 7, 30, 60);
+  }
+}
+try { buildLandmarks2(); } catch (e) { console.error(e); }
 const papi = { pts: null, units: [] };
 {
   const P = [], C = [];
