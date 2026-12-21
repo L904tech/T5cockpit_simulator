@@ -88,7 +88,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="aarBtn" aria-pressed="false">Start at the tanker</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup. <b>Air-to-air refuelling:</b> a Victor tanker loiters off Mablethorpe at 20,000 ft with both hoses trailed. Join astern a basket and fly the probe (out to your left, ahead of the nose) into it; behind the basket your speed is matched for you, the stick is softened and a cue line says which way to go. Throttle back to disconnect. <b>Start at the tanker</b> puts you right behind it (set it before entering the headset).<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 21 Dec 16:20 (Victor reshaped)</p>
+  <p class="attr">Version 21 Dec 16:35 (Spurn, Belmont dimmer)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -1736,14 +1736,14 @@ function buildLandmarks2() {
 
   // ---- Belmont transmitter: 351.7 m guyed tubular steel mast (shortened from 387.7 m in 2010), red warning lights.
   {
-    const B = site(53.335861, -0.172, 90), steel = lam({ color: 0x8e9497 }), H = 351.7;
+    const B = site(53.335861, -0.172, 90), steel = lam({ color: new THREE.Color(0x8e9497).multiplyScalar(.2) }), H = 351.7; // mast and guys at 20% brightness (owner: it showed as a bright white streak)
     add(B, new THREE.CylinderGeometry(1.35, 1.35, 300, 10), steel, 0, 150, 0);          // tubular column
     add(B, new THREE.CylinderGeometry(.7, 1.1, H - 300, 6), steel, 0, 300 + (H - 300) / 2, 0); // lattice top section
     box(B, lam({ color: 0x9a968a }), -30, 10, 0, 8, 12, 30);                              // transmitter building
     const gv = [];
     for (const h of [60, 120, 180, 240, 300]) for (let k = 0; k < 3; k++) { const a = k * 2 * Math.PI / 3 + .3, R = 120 + h * .55; gv.push(0, h, 0, Math.cos(a) * R, 0, Math.sin(a) * R); }
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gv, 3));
-    const gl = new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: 0x6f7478, transparent: true, opacity: .7 })); gl.renderOrder = 20; B.add(gl);
+    const gl = new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: new THREE.Color(0x6f7478).multiplyScalar(.2), transparent: true, opacity: .7 })); gl.renderOrder = 20; B.add(gl);
     const red = new THREE.Color(1, .1, .05);
     pts(B, [70, 140, 210, 280, H].map(h => [[0, h + 1, 0], red]), 9);
   }
@@ -2623,11 +2623,13 @@ function seaMask() {
   [[52.9, -2], ...COAST_S, ...COAST_N, [54.9, -2]].forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); });
   g.closePath(); g.fill();
   // Spurn Point: a thin spit reaching about 5 km out from the outline above, so the blurred mask alone painted it over
-  // as sea. Drawn in as a narrow, slightly softened strip (about 600 m wide) from Kilnsea to the lighthouse bulb.
-  try { g.filter = 'blur(2px)'; } catch (e) {}
-  g.strokeStyle = '#fff'; g.lineWidth = 4; g.lineCap = g.lineJoin = 'round'; g.beginPath();
-  [[53.632, 0.135], ...SPURN, [53.5745, 0.111]].forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); });
-  g.stroke(); g.filter = 'none';
+  // as sea. The whole point and the mudflats inside it are drawn in as land, with a margin of about 1-2 km so it does not
+  // matter exactly where the spit lies in the imagery (real sea inside it is still evened by the dark-pixel test).
+  try { g.filter = 'blur(3px)'; } catch (e) {}
+  g.beginPath();
+  [[53.645, 0.175], [53.61, 0.16], [53.585, 0.14], [53.565, 0.125], [53.558, 0.10], [53.575, 0.085], [53.60, 0.09], [53.625, 0.07], [53.64, 0.05]]
+    .forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+  g.closePath(); g.fill(); g.filter = 'none';
   SEAMASK = new THREE.CanvasTexture(c); SEAMASK.minFilter = THREE.LinearFilter; SEAMASK.generateMipmaps = false;
   return SEAMASK;
 }
