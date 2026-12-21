@@ -252,3 +252,4 @@ The sim can be tested in an emulated headset: Meta IWER (npm iwer, metaQuest3 / 
 - Collision with the Victor crashes you back to the shed.
 
 - 20 Dec 18:15: drogue basket turned round (narrow at the coupling, rim aft towards the probe, spokes from coupling to rim); Victor wing roundels moved down onto the wing's top surface (y -0.235).
+- 21 Dec 11:00: Victor navigation lights (red port tip, green starboard tip, white tail) and double-flashing red beacons above and below, as fixed-size glow points (lightMat) visible far off. Tanker steer on the GCI line inside 20 km always, and out to 45 km unless the Bear intercept is vectoring. Probe fixing moved fully under the port wing (wing y -1.58..-1.42; tube base y -1.73; fairing -1.585..-1.725). Sea carried on beyond the drawn map/imagery (SEA_SOUTH: the Wash, Norfolk, Suffolk, Thames, Kent; SEA_NORTH: Durham, Northumberland to the Forth) so it reaches the horizon.
