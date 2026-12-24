@@ -291,3 +291,6 @@ The sim can be tested in an emulated headset: Meta IWER (npm iwer, metaQuest3 / 
 - Life size x 2.7 (about 50 m long, like the Bear). Nine instanced reindeer, Rudolph leading; about 44k triangles, 9 meshes.
   Fairy dust is 1,700 points moved in a shader. Santa turns to look at you and waves. The far-off speck is Rudolph's nose.
 - To remove: delete from the "Christmas special" comment to the end of TGT, and restore the Bear messages in updateIntercept.
+- 24 Dec 09:25: 'Start 1 mile behind Father Christmas' button (targetStart, AAR.bStart, or ?start=santa): 1 nm astern, 60 m right, closing
+  at about 60 kt, throttle trimmed to hold speed. Exclusive with 'Start at the tanker'. Says 'the Bear' once the Bear is back.
+- 24 Dec 09:25: mixed reality switched off for now (owner). Only VR is offered; ?mr=1 brings the button back, or set MR_ON to true.
