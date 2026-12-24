@@ -88,7 +88,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="aarBtn" aria-pressed="false">Start at the tanker</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup. <b>Air-to-air refuelling:</b> a Victor tanker loiters off Mablethorpe at 20,000 ft with both hoses trailed. Join astern a basket and fly the probe (out to your left, ahead of the nose) into it; behind the basket your speed is matched for you, the stick is softened and a cue line says which way to go. Throttle back to disconnect. <b>Start at the tanker</b> puts you right behind it (set it before entering the headset).<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 24 Dec 08:45 (Father Christmas in place of the Bear until Twelfth Night)</p>
+  <p class="attr">Version 24 Dec 08:50 (Father Christmas in place of the Bear until Twelfth Night)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -2924,7 +2924,7 @@ function buildSanta() {
     R, L, P: 2 * L + 2 * Math.PI * R, V: 185, ALT: 9150, s: 0, hdg: hu, bank: 0, mode: 'loiter', vel: new THREE.Vector3(),
     tick(dt, t, dist, bl) { // bl = where you are, seen from the sleigh
       team.visible = dist < 15000; if (!team.visible) return;
-      renderer.getDrawingBufferSize(sz); dustM.uniforms.t.value = t % 3600; dustM.uniforms.px.value = renderer.xr.isPresenting ? 1700 : sz.y;
+      renderer.getDrawingBufferSize(sz); dustM.uniforms.t.value = t % 3600; { const e = renderer.xr.isPresenting && renderer.xr.getCamera().cameras[0], h = e && e.viewport && e.viewport.w; dustM.uniforms.px.value = h || (renderer.xr.isPresenting ? 1700 : sz.y); } // sparkle size follows the headset's real picture height
       glow.scale.setScalar(.75 + .2 * Math.sin(t * 5));
       if (dist > 4000) return;
       pose(t % 3600); team.rotation.x = .03 * Math.sin(t * .9); team.rotation.z = .04 * Math.sin(t * .6);
