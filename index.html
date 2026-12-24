@@ -86,10 +86,10 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="rh" aria-pressed="false">Reheat</button>
     <button class="btn" id="reset">Scramble</button>
     <button class="btn" id="aarBtn" aria-pressed="false">Start at the tanker</button>
-    <button class="btn" id="tgtBtn" aria-pressed="false">Start 1 mile behind Father Christmas</button>
+    <button class="btn" id="tgtBtn" aria-pressed="false">Start ¼ mile behind Father Christmas</button>
   </div>
-  <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup. <b>Air-to-air refuelling:</b> a Victor tanker loiters off Mablethorpe at 20,000 ft with both hoses trailed. Join astern a basket and fly the probe (out to your left, ahead of the nose) into it; behind the basket your speed is matched for you, the stick is softened and a cue line says which way to go. Throttle back to disconnect. <b>Start at the tanker</b> puts you right behind it, and <b>Start 1 mile behind Father Christmas</b> puts you astern of the sleigh, closing slowly (set either before entering the headset).<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 24 Dec 09:25 (Father Christmas in place of the Bear until Twelfth Night)</p>
+  <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup. <b>Air-to-air refuelling:</b> a Victor tanker loiters off Mablethorpe at 20,000 ft with both hoses trailed. Join astern a basket and fly the probe (out to your left, ahead of the nose) into it; behind the basket your speed is matched for you, the stick is softened and a cue line says which way to go. Throttle back to disconnect. <b>Start at the tanker</b> puts you right behind it, and <b>Start ¼ mile behind Father Christmas</b> puts you astern of the sleigh, closing slowly (set either before entering the headset).<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
+  <p class="attr">Version 24 Dec 10:00 (Father Christmas in place of the Bear until Twelfth Night)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -3322,19 +3322,19 @@ function tankerStart() { // airborne, engines running, 400 m behind and a little
   gciSpeak('Lightning one, Tanker. Hoses trailed. Cleared astern the port hose.');
   audioStartup();
 }
-// 'Start 1 mile behind': airborne on the Bear's (or Father Christmas's) straight leg, 1 nautical mile astern and 60 m to the
-// right, so flying straight on brings you up alongside; closing at about 60 kt with the throttle trimmed to hold it
+// 'Start 1/4 mile behind': airborne on the Bear's (or Father Christmas's) straight leg, a quarter of a nautical mile astern and 90 m to the
+// right, so flying straight on brings you up alongside; closing at about 30 kt with the throttle trimmed to hold it
 function targetStart() {
   if (!BEAR || !BEAR_ON) return;
   const B = BEAR; B.mode = 'loiter'; B.s = 1500; const q = bearPath(B, B.s); B.hdg = q.h; B.bank = 0; B.grp.position.set(q.p.x, B.ALT, q.p.z);
   ac.standby = false; doors.t = 1; doors.opening = false; layoutDoors(1); ac.running = true; ac.startT = START_LEN + 10;
   ac.onGround = false; ac.airT = 10; ac.crashed = 0; AAR.contact = null; AAR.done = false;
-  ac.pos.copy(B.grp.position).addScaledVector(bearFwd(B.hdg, _bf), -1852).addScaledVector(bearFwd(B.hdg + Math.PI / 2, _bf), 60); ac.pos.y += 4;
+  ac.pos.copy(B.grp.position).addScaledVector(bearFwd(B.hdg, _bf), -463).addScaledVector(bearFwd(B.hdg + Math.PI / 2, _bf), 90); ac.pos.y += 4;
   _te.set(0, -B.hdg, 0); ac.q.setFromEuler(_te); ac.hdg = B.hdg; ac.pitch = 0; ac.bank = 0;
-  ac.v = B.V + 31; const A = atmos(ac.pos.y - EYE); ac.thr = ac.spool = clamp(DRAG * dragRise(ac.v / A.a) * A.rho * ac.v * ac.v / (7 * A.lapse), 0, 1); ac.reheat = false; syncRh(); $('thr').value = Math.round(ac.thr * 100);
-  Object.assign(INTC, { phase: 'visual', t0: performance.now() / 1000, said20: true, hold: 0, prevD: 0, clos: 60 });
-  showMsg(`${SANTA ? 'Father Christmas' : 'The Bear'} ahead, 1 mile\nEase up on the right-hand side, then slow to match`, 7);
-  gciSpeak(`Lightning one, Binbrook. ${SANTA ? 'Father Christmas' : 'Bear'}, dead ahead, one mile. Close up on the right-hand side.`);
+  ac.v = B.V + 15.5; const A = atmos(ac.pos.y - EYE); ac.thr = ac.spool = clamp(DRAG * dragRise(ac.v / A.a) * A.rho * ac.v * ac.v / (7 * A.lapse), 0, 1); ac.reheat = false; syncRh(); $('thr').value = Math.round(ac.thr * 100);
+  Object.assign(INTC, { phase: 'visual', t0: performance.now() / 1000, said20: true, hold: 0, prevD: 0, clos: 30 });
+  showMsg(`${SANTA ? 'Father Christmas' : 'The Bear'} ahead, ¼ mile\nEase up on the right-hand side, then slow to match`, 7);
+  gciSpeak(`Lightning one, Binbrook. ${SANTA ? 'Father Christmas' : 'Bear'}, dead ahead, quarter of a mile. Close up on the right-hand side.`);
   audioStartup();
 }
 function updateTanker(dt, t) {
@@ -3459,7 +3459,7 @@ function resetAircraft(quick) {
   if (quick === true) readyInShed(); else if (quick === 'standby') standby(); else scramble();
   interceptReset();
   if (AAR && AAR.tStart && quick !== 'standby') tankerStart(); // 'Start at the tanker' mode
-  else if (AAR && AAR.bStart && quick !== 'standby') targetStart(); // 'Start 1 mile behind' mode
+  else if (AAR && AAR.bStart && quick !== 'standby') targetStart(); // 'Start 1/4 mile behind' mode
 }
 function standby() {
   doors.t = 0; doors.opening = false; layoutDoors(0);
@@ -3814,7 +3814,7 @@ function syncRh() { const b = $('rh'); b.classList.toggle('on', ac.reheat); b.se
 $('thr').addEventListener('input', e => { ac.thr = e.target.value / 100; initAudio(); });
 $('rh').addEventListener('click', () => { initAudio(); toggleReheat(); });
 $('reset').addEventListener('click', () => resetAircraft());
-if (!SANTA) $('tgtBtn').textContent = 'Start 1 mile behind the Bear';
+if (!SANTA) $('tgtBtn').textContent = 'Start ¼ mile behind the Bear';
 function syncStarts() { $('aarBtn').setAttribute('aria-pressed', String(AAR.tStart)); $('tgtBtn').setAttribute('aria-pressed', String(AAR.bStart)); }
 syncStarts();
 for (const [id, k, other] of [['aarBtn', 'tStart', 'bStart'], ['tgtBtn', 'bStart', 'tStart']]) $(id).addEventListener('click', () => { AAR[k] = !AAR[k]; AAR[other] = false; syncStarts(); if (!renderer.xr.isPresenting) resetAircraft(AAR[k] ? undefined : true); });

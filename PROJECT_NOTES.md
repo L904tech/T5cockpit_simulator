@@ -294,3 +294,4 @@ The sim can be tested in an emulated headset: Meta IWER (npm iwer, metaQuest3 / 
 - 24 Dec 09:25: 'Start 1 mile behind Father Christmas' button (targetStart, AAR.bStart, or ?start=santa): 1 nm astern, 60 m right, closing
   at about 60 kt, throttle trimmed to hold speed. Exclusive with 'Start at the tanker'. Says 'the Bear' once the Bear is back.
 - 24 Dec 09:25: mixed reality switched off for now (owner). Only VR is offered; ?mr=1 brings the button back, or set MR_ON to true.
+- 24 Dec 10:00: that start is now 1/4 nautical mile (463 m) astern, closing at about 30 kt (owner's request), 90 m right so the windscreen pillar does not hide him.
