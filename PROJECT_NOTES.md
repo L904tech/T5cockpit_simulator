@@ -283,3 +283,11 @@ The sim can be tested in an emulated headset: Meta IWER (npm iwer, metaQuest3 / 
   Lifted onto the terrain like the earlier landmarks.
 - Lighting fix: the hemisphere and sun lights now hang on skyRoot (rotation only) far out along their directions. On
   worldRoot they took their direction from Binbrook, so anything far from the airfield was lit from the side.
+
+## 24 Dec 2026 - Christmas special: Father Christmas in place of the Bear (temporary, identical in both repos)
+- buildSanta() (just before bearPath) returns the same object shape as buildBear(), so the racetrack, GCI, radar, gunsight and
+  identification all work unchanged. Extra hooks: tick() animates it, hit() is its collision shape. TGT holds the messages/voice.
+- SANTA switch: on until 7 Jan 2027, then the Bear returns by itself. ?target=bear or ?target=santa forces either.
+- Life size x 2.7 (about 50 m long, like the Bear). Nine instanced reindeer, Rudolph leading; about 44k triangles, 9 meshes.
+  Fairy dust is 1,700 points moved in a shader. Santa turns to look at you and waves. The far-off speck is Rudolph's nose.
+- To remove: delete from the "Christmas special" comment to the end of TGT, and restore the Bear messages in updateIntercept.

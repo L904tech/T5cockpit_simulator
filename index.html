@@ -88,7 +88,7 @@ body{margin:0;background:#9ec3e6;color:var(--ink);font:15px/1.45 system-ui,-appl
     <button class="btn" id="aarBtn" aria-pressed="false">Start at the tanker</button>
   </div>
   <p class="help"><b>On the Quest:</b> tilt the stick-mounted controller to fly. Thumbstick forward or back sets power, the <b>side trigger</b> is the wheel brakes on the ground and the airbrakes in flight, <b>A</b> toggles reheat, a thumbstick click shows or hides the readout. Press <b>B</b> to start again from the beginning (re-centre the stick, then a fresh scramble); hold <b>B</b> to re-run the full cockpit setup. <b>Air-to-air refuelling:</b> a Victor tanker loiters off Mablethorpe at 20,000 ft with both hoses trailed. Join astern a basket and fly the probe (out to your left, ahead of the nose) into it; behind the basket your speed is matched for you, the stick is softened and a cue line says which way to go. Throttle back to disconnect. <b>Start at the tanker</b> puts you right behind it (set it before entering the headset).<br><b>Here:</b> arrow keys or drag on the view to fly, W and S for throttle, Space for brakes (airbrakes in flight), R for reheat, H for the readout.</p>
-  <p class="attr">Version 21 Dec 16:45 (dimmer mast and lighthouse lights)</p>
+  <p class="attr">Version 24 Dec 08:45 (Father Christmas in place of the Bear until Twelfth Night)</p>
   <p class="attr" id="attr">Map: simplified drawing of the area. Real satellite imagery loads when the app is hosted with its imagery pack.</p>
 </section>
 
@@ -2762,6 +2762,184 @@ function buildBear() {
   return { grp, blades, props, tur, dot, C: new THREE.Vector3(C.x, 0, C.z), u: new THREE.Vector3(Math.sin(hu), 0, -Math.cos(hu)), n: new THREE.Vector3(Math.sin(hu + Math.PI / 2), 0, -Math.cos(hu + Math.PI / 2)),
     R, L, P: 2 * L + 2 * Math.PI * R, V: 185, ALT: 9150, s: 0, hdg: hu, bank: 0, mode: 'loiter', vel: new THREE.Vector3(), spin: 0, _m: new THREE.Matrix4(), _q: new THREE.Quaternion() };
 }
+// ---- Christmas special: Father Christmas, his sleigh and nine reindeer fly the Bear's racetrack until Twelfth Night ----
+// Goes back to the Bear by itself on 7 January 2027. ?target=bear or ?target=santa in the address forces either one.
+const TARGET_Q = new URLSearchParams(location.search).get('target');
+const SANTA = TARGET_Q ? TARGET_Q !== 'bear' : Date.now() < new Date(2027, 0, 7).getTime();
+function santaMerge(list) { // [geometry, matrix, colour] into one vertex-coloured geometry, keeping the smooth normals
+  let n = 0; const gs = list.map(([g, m, c]) => { const h = g.index ? g.toNonIndexed() : g.clone(); if (m) h.applyMatrix4(m); n += h.attributes.position.count; return [h, new THREE.Color(c)]; });
+  const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3); let o = 0;
+  for (const [h, c] of gs) { const k = h.attributes.position.count; pos.set(h.attributes.position.array, o * 3); nrm.set(h.attributes.normal.array, o * 3); for (let i = 0; i < k; i++) c.toArray(col, (o + i) * 3); o += k; h.dispose(); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
+}
+function buildSanta() {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), K = 2.7; // built life size, then enlarged so the whole team is as long as the Bear
+  const M4 = (x, y, z, rx, ry, rz, sx, sy, sz) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0)), V(sx || 1, sy || sx || 1, sz || sx || 1));
+  const ball = (x, y, z, sx, sy, sz, c, d) => [new THREE.SphereGeometry(1, d || 12, d ? Math.ceil(d * .7) : 9), M4(x, y, z, 0, 0, 0, sx, sy, sz), c];
+  const rod = (a, b, r0, r1, c, n) => { const d = b.clone().sub(a), L = d.length(); return [new THREE.CylinderGeometry(r1, r0, L, n || 7), new THREE.Matrix4().compose(a.clone().addScaledVector(d, .5), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.divideScalar(L)), V(1, 1, 1)), c]; };
+  const tube = (pts, r, c, seg, rad) => [new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg || pts.length * 5, r, rad || 6), null, c];
+  const grp = new THREE.Group(), team = new THREE.Group(); team.scale.setScalar(K); team.position.set(0, -3, 7 * K); grp.add(team);
+  const lam = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const add = (geo, to) => { const m = new THREE.Mesh(geo, lam); m.renderOrder = 20; (to || team).add(m); return m; };
+  const RED = 0xc4141c, DKRED = 0x8d0d14, FUR = 0xfbfaf6, GOLD = 0xe8ae2c, SKIN = 0xf0b592, BLACK = 0x17171a;
+  // the line the team climbs along: d metres ahead of the sleigh
+  const rise = d => .05 * d + .011 * d * d, slope = d => Math.atan(.05 + .022 * d);
+
+  // ---- sleigh: curled side panels, shell between them, gold trim and runners (u forward, v up) ----
+  const side = new THREE.Shape(); side.moveTo(-1.15, .55); side.lineTo(.85, .52);
+  side.bezierCurveTo(1.45, .52, 1.95, .95, 1.75, 1.6); side.bezierCurveTo(1.6, 1.3, 1.3, 1.05, .8, 1.02);
+  side.bezierCurveTo(.2, 1.0, -.2, 1.05, -.6, 1.45); side.bezierCurveTo(-.95, 1.8, -1.3, 2.0, -1.75, 2.02);
+  side.bezierCurveTo(-1.45, 1.6, -1.55, .9, -1.15, .55);
+  const uv = new THREE.Matrix4().makeBasis(V(0, 0, -1), V(0, 1, 0), V(1, 0, 0)), W = .72, sl = [];
+  const sideG = new THREE.ExtrudeGeometry(side, { depth: .06, bevelEnabled: false, curveSegments: 10 });
+  for (const x of [-W - .03, W - .03]) sl.push([sideG, new THREE.Matrix4().makeTranslation(x, 0, 0).multiply(uv), RED]);
+  const ribbon = (pts, c) => { const p = []; for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i], pts[i + 1]]; p.push(-W, a.y, -a.x, W, a.y, -a.x, W, b.y, -b.x, -W, a.y, -a.x, W, b.y, -b.x, -W, b.y, -b.x); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return [g, null, c]; };
+  const bez = (a, b, c, d) => new THREE.CubicBezierCurve(...[a, b, c, d].map(p => new THREE.Vector2(p[0], p[1]))).getPoints(10);
+  sl.push(ribbon([new THREE.Vector2(-1.15, .57), new THREE.Vector2(.85, .54), ...bez([.85, .54], [1.45, .54], [1.95, .95], [1.75, 1.6])], DKRED), ribbon(bez([-1.75, 2.02], [-1.45, 1.6], [-1.55, .9], [-1.15, .57]), DKRED));
+  const edge = [...bez([1.75, 1.6], [1.6, 1.3], [1.3, 1.05], [.8, 1.02]), ...bez([.8, 1.02], [.2, 1.0], [-.2, 1.05], [-.6, 1.45]).slice(1), ...bez([-.6, 1.45], [-.95, 1.8], [-1.3, 2.0], [-1.75, 2.02]).slice(1)].filter((p, i) => i % 2 === 0);
+  const curl = (cx, cy, r, a0, a1) => { const o = []; for (let i = 0; i <= 12; i++) { const a = a0 + (a1 - a0) * i / 12, q = r * (1 - .6 * i / 12); o.push([cx + Math.cos(a) * q, cy + Math.sin(a) * q]); } return o; };
+  for (const x of [-W, W]) {
+    sl.push(tube(edge.map(p => V(x, p.y, -p.x)), .055, GOLD, 40));
+    sl.push(tube(curl(1.6, 1.62, .17, -.2, 5).map(([u, v]) => V(x, v, -u)), .05, GOLD, 24));
+    sl.push(tube(curl(-1.72, 1.84, .18, 1.6, 6.8).map(([u, v]) => V(x, v, -u)), .05, GOLD, 24));
+    // runner: long and flat, sweeping up into a curl at the front
+    sl.push(tube([[-1.75, .16], [-1.2, .08], [-.4, .06], [.6, .06], [1.4, .1], [2.0, .3], [2.35, .7], [2.3, 1.1], [2.02, 1.18], [1.92, .98], [2.06, .86]].map(([u, v]) => V(x, v, -u)), .05, GOLD, 56));
+    for (const u of [-1.0, -.1, .8]) sl.push(rod(V(x, .07, -u - .1), V(x, .56, -u), .035, .035, GOLD));
+    // scrollwork on the panel
+    const s = Math.sign(x) * .05; sl.push(tube(curl(-.85, 1.1, .3, 3.6, -3).map(([u, v]) => V(x + s, v, -u)), .03, GOLD, 30), tube(curl(.75, .78, .17, 3.4, -2.6).map(([u, v]) => V(x + s, v, -u)), .025, GOLD, 24), tube([[-.6, .85], [-.2, .72], [.2, .72], [.58, .8]].map(([u, v]) => V(x + s, v, -u)), .025, GOLD));
+  }
+  sl.push([new THREE.BoxGeometry(1.36, .16, .6), M4(0, 1.0, .1), 0x5a1015]); // seat
+  // ---- the sack, full to bursting ----
+  sl.push(ball(0, 1.5, .98, .66, .85, .56, 0x7a4e27, 16), ball(0, 2.1, 1.0, .5, .42, .44, 0x7a4e27, 14), [new THREE.TorusGeometry(.42, .07, 7, 18), M4(0, 2.38, .98, Math.PI / 2 - .1), 0x94643a]);
+  const gift = (x, y, z, s, ry, rz, c, rb) => { const m = M4(x, y, z, .15, ry, rz); sl.push([new THREE.BoxGeometry(s, s, s), m, c], [new THREE.BoxGeometry(s * 1.03, s * 1.03, s * .2), m, rb], [new THREE.BoxGeometry(s * .2, s * 1.03, s * 1.03), m, rb]);
+    for (const k of [-1, 1]) sl.push([new THREE.TorusGeometry(s * .17, s * .05, 5, 10), m.clone().multiply(M4(k * s * .16, s * .62, 0, 0, 0, k * .7)), rb]); };
+  gift(-.2, 2.62, .9, .4, .4, .2, 0x1f7a3a, GOLD); gift(.22, 2.6, 1.08, .36, -.3, -.25, 0x2456b8, FUR); gift(.02, 2.95, 1.0, .3, .8, .1, RED, GOLD); gift(-.45, 1.72, 1.35, .34, .3, .1, 0x7b3fa0, FUR); gift(.45, 1.72, 1.35, .36, -.5, 0, 0x1f7a3a, RED);
+  for (let i = 0; i < 7; i++) { const a = V(.34, 2.35 + i * .1, .72), b = V(.34, 2.45 + i * .1, .72); sl.push(rod(a, b, .035, .035, i % 2 ? RED : FUR)); } // candy cane
+  sl.push([new THREE.TorusGeometry(.1, .035, 6, 10, Math.PI), M4(.24, 3.05, .72), RED]);
+
+  // ---- Father Christmas ----
+  sl.push(ball(0, 1.5, -.02, .43, .5, .4, RED, 16), ball(0, 1.86, .02, .37, .3, .31, RED, 14));
+  sl.push([new THREE.TorusGeometry(.42, .055, 7, 22), M4(0, 1.42, -.02, Math.PI / 2, 0, 0, 1, .95, 1.3), BLACK], [new THREE.BoxGeometry(.18, .15, .05), M4(0, 1.43, -.44), GOLD]);
+  sl.push(rod(V(0, 1.5, -.43), V(0, 1.95, -.31), .05, .05, FUR), [new THREE.TorusGeometry(.42, .075, 7, 20), M4(0, 1.15, -.04, Math.PI / 2), FUR]);
+  for (const s of [-1, 1]) sl.push(rod(V(s * .2, 1.18, -.15), V(s * .22, 1.12, -.68), .17, .14, RED, 10), rod(V(s * .22, 1.14, -.66), V(s * .22, .72, -.85), .13, .12, BLACK, 10), ball(s * .22, .7, -.95, .12, .1, .2, BLACK, 10), [new THREE.TorusGeometry(.14, .045, 6, 14), M4(s * .22, 1.08, -.69, 1.2), FUR]);
+  // left arm forward with the reins
+  sl.push(rod(V(-.33, 1.95, 0), V(-.48, 1.62, -.3), .14, .12, RED, 9), rod(V(-.48, 1.62, -.3), V(-.26, 1.62, -.68), .12, .1, RED, 9), ball(-.24, 1.62, -.74, .1, .1, .11, BLACK, 9), [new THREE.TorusGeometry(.1, .04, 6, 12), M4(-.28, 1.62, -.65, 0, .5), FUR]);
+  add(santaMerge(sl));
+  // right arm, waving
+  const arm = new THREE.Group(); arm.position.set(.35, 1.98, 0); team.add(arm);
+  add(santaMerge([rod(V(0, 0, 0), V(.2, .32, -.03), .14, .12, RED, 9), rod(V(.2, .32, -.03), V(.24, .74, -.06), .12, .1, RED, 9), [new THREE.TorusGeometry(.1, .045, 6, 12), M4(.24, .74, -.06, Math.PI / 2), FUR], ball(.245, .87, -.06, .1, .13, .06, BLACK, 9), rod(V(.18, .84, -.06), V(.1, .92, -.08), .035, .03, BLACK)]), arm);
+  // head: turns to look at you
+  const head = new THREE.Group(); head.position.set(0, 2.22, -.03); team.add(head);
+  const hd = [ball(0, .1, 0, .22, .25, .22, SKIN, 14), ball(0, .08, -.23, .05, .045, .05, 0xe08a72, 8)];
+  for (const s of [-1, 1]) hd.push(ball(s * .13, .06, -.17, .06, .05, .05, 0xe89880, 8), ball(s * .08, .16, -.2, .028, .034, .025, 0x20242c, 7), rod(V(s * .04, .225, -.21), V(s * .14, .23, -.18), .02, .018, FUR), ball(s * .08, .015, -.235, .095, .04, .05, FUR, 9), ball(s * .21, .02, -.02, .07, .16, .12, FUR, 9));
+  hd.push(ball(0, -.12, -.15, .2, .2, .13, FUR, 12), ball(0, -.29, -.2, .14, .2, .1, FUR, 10), ball(0, -.02, .1, .23, .2, .16, FUR, 10));
+  hd.push([new THREE.TorusGeometry(.215, .065, 8, 20), M4(0, .28, .01, Math.PI / 2 + .12), FUR]);
+  hd.push(rod(V(0, .28, .01), V(0, .52, .06), .215, .15, RED, 14), rod(V(0, .51, .055), V(.04, .66, .2), .15, .09, RED, 12), rod(V(.04, .65, .19), V(.09, .6, .42), .09, .04, RED, 10), ball(.04, .655, .195, .09, .09, .09, RED, 10), ball(.1, .57, .46, .085, .085, .085, FUR, 10));
+  add(santaMerge(hd), head);
+
+  // ---- reindeer: one body, instanced nine times, with galloping legs ----
+  const FAWN = 0x8a5a34, DARK = 0x5b3820, PALE = 0xd9c3a2, HORN = 0xc9a874, dr = [];
+  dr.push(ball(0, 1.24, 0, .29, .33, .72, FAWN), ball(0, 1.28, -.48, .28, .38, .36, FAWN), ball(0, 1.28, .5, .27, .34, .34, FAWN), ball(0, 1.08, .05, .22, .22, .6, PALE));
+  dr.push(rod(V(0, 1.36, -.62), V(0, 1.95, -1.12), .23, .14, FAWN, 10), ball(0, 1.45, -.86, .16, .3, .17, PALE, 9), rod(V(0, 1.3, -.88), V(0, 1.78, -1.15), .13, .1, PALE, 8));
+  dr.push(ball(0, 2.02, -1.24, .145, .16, .22, FAWN), rod(V(0, 2.0, -1.3), V(0, 1.88, -1.62), .125, .085, FAWN, 9), ball(0, 1.875, -1.62, .09, .085, .08, PALE, 9));
+  dr.push(ball(0, 1.42, .84, .08, .13, .1, FUR, 8), ball(0, 1.24, .8, .15, .2, .06, FUR, 8));
+  for (const s of [-1, 1]) {
+    dr.push(ball(s * .125, 2.07, -1.33, .028, .034, .034, BLACK, 7), [new THREE.ConeGeometry(.055, .24, 7), M4(s * .22, 2.13, -1.12, -.2, 0, -s * 1.2), FAWN]);
+    const b = [V(s * .07, 2.14, -1.2), V(s * .2, 2.42, -1.02), V(s * .4, 2.72, -.9), V(s * .5, 3.02, -1.0), V(s * .4, 3.26, -1.2)];
+    dr.push(tube(b, .032, HORN, 12, 5));
+    for (const [p, q] of [[b[1], V(s * .16, 2.56, -1.42)], [V(s * .14, 2.33, -1.08), V(s * .1, 2.32, -1.48)], [b[2], V(s * .34, 2.98, -.68)], [b[3], V(s * .62, 3.26, -.86)], [V(s * .47, 2.88, -.93), V(s * .3, 3.04, -1.2)]]) dr.push(rod(p, q, .026, .012, HORN, 5));
+  }
+  dr.push([new THREE.TorusGeometry(.27, .045, 6, 18), M4(0, 1.42, -.68, -.7, 0, 0, 1, 1.12, 1), RED], [new THREE.TorusGeometry(.32, .035, 6, 20), M4(0, 1.24, -.12, 0, 0, 0, .96, 1.1, 1.6), RED], [new THREE.BoxGeometry(.36, .05, .5), M4(0, 1.575, -.1), RED], [new THREE.BoxGeometry(.4, .035, .54), M4(0, 1.565, -.1), GOLD]);
+  for (let i = -2; i <= 2; i++) dr.push(ball(Math.sin(i * .5) * .3, 1.31 - Math.cos(i * .5) * .2, -.9 + Math.abs(i) * .035, .045, .045, .045, GOLD, 7));
+  const upG = santaMerge([rod(V(0, .08, 0), V(0, -.5, 0), .13, .06, FAWN, 8)]), loG = santaMerge([rod(V(0, .02, 0), V(0, -.5, 0), .06, .038, DARK, 7), rod(V(0, -.48, 0), V(0, -.6, -.03), .045, .07, BLACK, 7)]);
+  const N = 9, inst = (g, n) => { const m = new THREE.InstancedMesh(g, lam, n); m.renderOrder = 20; m.frustumCulled = false; team.add(m); return m; };
+  const bodies = inst(santaMerge(dr), N), ups = inst(upG, N * 4), los = inst(loG, N * 4);
+  const deer = []; for (let k = 0; k < 4; k++) for (const s of [-1, 1]) deer.push({ x: s * .72, d: 4.1 + k * 2.75, ph: k * 1.1 + (s > 0 ? .7 : 0) }); deer.push({ x: 0, d: 15.2, ph: 2.2 });
+  // black noses for eight, a glowing red one for Rudolph
+  const noses = inst(santaMerge([ball(0, 1.905, -1.7, .05, .045, .04, 0xffffff, 8)]), N); for (let i = 0; i < N; i++) noses.setColorAt(i, new THREE.Color(BLACK));
+  const rud = new THREE.Mesh(new THREE.SphereGeometry(.105, 12, 9), new THREE.MeshBasicMaterial({ color: 0xff1a14 })); rud.renderOrder = 20; team.add(rud);
+  const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.3, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff2a1c, transparent: true, depthWrite: false, fog: false })); glow.renderOrder = 30; team.add(glow);
+  // traces and reins
+  const ln = [], at = (x, d, y) => V(x, y + rise(d), -d);
+  for (const s of [-1, 1]) {
+    ln.push(tube([V(s * .3, .75, -1.6), ...[3, 5.8, 8.6, 11.3, 13.4].map(d => at(s * .3, d, 1.2)), at(s * .28, 15, 1.24)], .022, 0x6b2a16, 40, 5));
+    ln.push(tube([V(-.24, 1.62, -.76), at(s * .12, 2.6, 1.62), ...[4.8, 7.6, 10.3, 13].map(d => at(s * .2, d, 1.62)), at(s * .2, 15.7, 1.6)], .016, 0xb0202a, 44, 4));
+  }
+  for (let k = 0; k < 4; k++) { const d = 4.1 + k * 2.75; ln.push(rod(at(-.6, d + .3, 1.24), at(.6, d + .3, 1.24), .02, .02, GOLD)); }
+  add(santaMerge(ln));
+
+  // ---- fairy dust: twinkling stars streaming back from the sleigh and the hooves, moved entirely on the graphics chip ----
+  const ND = 1700, a = new Float32Array(ND * 4), b0 = new Float32Array(ND * 3); let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < ND; i++) { a.set([rnd(), rnd(), rnd(), rnd()], i * 4); }
+  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(b0, 3)); dg.setAttribute('seed', new THREE.BufferAttribute(a, 4));
+  const dustM = new THREE.ShaderMaterial({
+    uniforms: { t: { value: 0 }, px: { value: 900 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: `attribute vec4 seed; uniform float t, px; varying vec4 vC;
+      void main() {
+        float age = fract(seed.x + t * (.10 + .05 * seed.y)), back = pow(age, 1.6) * 95.0, hoof = step(.8, seed.w), an = seed.y * 6.2832 + age * 5.0;
+        float d = hoof * fract(seed.w * 37.0) * 15.0, r = (.25 + sqrt(seed.z) * (.55 + age * 3.6));
+        vec3 p = vec3(cos(an) * r, sin(an) * r * .75, back - d + 1.2 * (1.0 - hoof));
+        p.y += mix(.7, .4 + .05 * d + .011 * d * d, hoof) - age * 2.5 + sin(back * .13 - t * 1.3) * age * 2.2; p.x += sin(back * .09 + t * .7) * age * 2.0;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+        float tw = pow(.5 + .5 * sin(t * (4.0 + 7.0 * seed.z) + seed.y * 40.0), 3.0), big = step(.88, seed.z);
+        float s = (.30 + .35 * seed.y + big * .75) * (.45 + .8 * tw) * ${K.toFixed(1)};
+        float raw = s * projectionMatrix[1][1] * px * .5 / max(-mv.z, .5); gl_PointSize = clamp(raw, 1.6, 64.0);
+        vec3 c = seed.w < .55 ? vec3(1.0, .72, .18) : seed.w < .72 ? vec3(1.0, .97, .84) : seed.w < .86 ? vec3(1.0, .62, .22) : vec3(1.0, .72, .88);
+        vC = vec4(mix(c, vec3(1.0), tw * .45), (.4 + .6 * tw) * smoothstep(0.0, .03, age) * pow(1.0 - age, 1.1) * clamp(.35 + raw / 2.5, 0.0, 1.0));
+      }`,
+    fragmentShader: `varying vec4 vC;
+      void main() {
+        vec2 q = abs(gl_PointCoord - .5) * 2.0; float r = length(q);
+        float star = max(0.0, 1.0 - (q.x * q.y * 26.0 + r * 1.02)), core = smoothstep(.42, .0, r), halo = pow(max(0.0, 1.0 - r), 2.0) * .45;
+        float a = clamp(star + core + halo, 0.0, 1.0) * vC.a; if (a < .01) discard;
+        gl_FragColor = vec4(mix(vC.rgb, vec3(1.0), core * .6) * a, a * .72);
+      }` });
+  const dust = new THREE.Points(dg, dustM); dust.renderOrder = 29; dust.frustumCulled = false; team.add(dust);
+
+  // far away you see Rudolph's nose first
+  const dot = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 6, -24], 3)), new THREE.PointsMaterial({ color: 0xff2418, size: 5, sizeAttenuation: false, map: glowTex, transparent: true, depthWrite: false, opacity: .8, fog: false }));
+  dot.renderOrder = 31; dot.frustumCulled = false; grp.add(dot);
+  grp.visible = BEAR_ON; worldRoot.add(grp);
+
+  const m0 = new THREE.Matrix4(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), nose = V(0, 0, 0), sz = new THREE.Vector2();
+  const HIP = [[-.15, 1.18, -.5], [.15, 1.18, -.5], [-.15, 1.2, .52], [.15, 1.2, .52]];
+  const pose = t => {
+    deer.forEach((D, i) => {
+      const w = t * 7.5 + D.ph, bob = Math.sin(w) * .07;
+      m0.makeRotationX(slope(D.d) + Math.sin(w + .8) * .05).setPosition(D.x, rise(D.d) + bob, -D.d);
+      bodies.setMatrixAt(i, m0); noses.setMatrixAt(i, m0);
+      HIP.forEach(([x, y, z], j) => { // bounding gallop: forelegs together, hind legs half a beat behind
+        const fore = j < 2, p = w + (j % 2) * .55 + (fore ? 0 : 2.5), sw = Math.sin(p), fold = Math.max(0, Math.cos(p));
+        m1.makeRotationX(fore ? .45 + sw * .75 : -.3 + sw * .7).setPosition(x, y - .08, z).premultiply(m0); ups.setMatrixAt(i * 4 + j, m1);
+        m2.makeRotationX(fore ? -.35 - fold * 1.1 : -.15 - fold * .7).setPosition(0, -.48, 0).premultiply(m1); los.setMatrixAt(i * 4 + j, m2);
+      });
+      if (i === N - 1) { nose.set(0, 1.905, -1.72).applyMatrix4(m0); rud.position.copy(nose); glow.position.copy(nose); }
+    });
+    for (const m of [bodies, noses, ups, los]) m.instanceMatrix.needsUpdate = true;
+  };
+  pose(0);
+  const C = toLocal(54.31, .3), hu = 340 * D2R, R = 6200, L = 36000;
+  return { grp, dot, C: new THREE.Vector3(C.x, 0, C.z), u: new THREE.Vector3(Math.sin(hu), 0, -Math.cos(hu)), n: new THREE.Vector3(Math.sin(hu + Math.PI / 2), 0, -Math.cos(hu + Math.PI / 2)),
+    R, L, P: 2 * L + 2 * Math.PI * R, V: 185, ALT: 9150, s: 0, hdg: hu, bank: 0, mode: 'loiter', vel: new THREE.Vector3(),
+    tick(dt, t, dist, bl) { // bl = where you are, seen from the sleigh
+      team.visible = dist < 15000; if (!team.visible) return;
+      renderer.getDrawingBufferSize(sz); dustM.uniforms.t.value = t % 3600; dustM.uniforms.px.value = renderer.xr.isPresenting ? 1700 : sz.y;
+      glow.scale.setScalar(.75 + .2 * Math.sin(t * 5));
+      if (dist > 4000) return;
+      pose(t % 3600); team.rotation.x = .03 * Math.sin(t * .9); team.rotation.z = .04 * Math.sin(t * .6);
+      const k = Math.min(1, dt * 3), yaw = dist < 2000 ? clamp(Math.atan2(-bl.x, -bl.z), -1.35, 1.35) : 0, pit = dist < 2000 ? clamp(Math.atan2(bl.y, Math.hypot(bl.x, bl.z)), -.35, .5) : 0;
+      head.rotation.order = 'YXZ'; head.rotation.y += (yaw - head.rotation.y) * k; head.rotation.x += (pit - head.rotation.x) * k;
+      arm.rotation.z = -.15 + .38 * Math.sin(t * 5.5);
+    },
+    hit(ax, ay, az, y) { return ax < 4 && az > -28 && az < 26 && y > -5 && y < 12 && (az > 11 ? y < 7 : y > -4 + (11 - az) * .1); } };
+}
+const TGT = SANTA ? { crash: 'Too close to the sleigh!\nBack to the QRA shed…', msg: 'Unidentified sleigh off Scarborough', say: 'Your target is, er, say again, a sleigh and nine reindeer, off Scarborough.',
+  tally: 'Tally-ho! It\'s Father Christmas!\nCome alongside and give him a wave', tallySay: 'Tally ho. Confirm, Father Christmas? Come alongside and identify.', tag: 'SANTA', close: 'COME ALONGSIDE',
+  done: 'Father Christmas identified: Merry Christmas!', doneSay: 'Lightning one, Binbrook. Good identification. One Father Christmas, cleared through to all chimneys. Merry Christmas. Return to base.', leave: 'Father Christmas is off to deliver the presents' }
+: { crash: 'Collided with the Bear!\nBack to the QRA shed…', msg: 'Bear off Scarborough', say: 'Your target is a Bear, loitering off Scarborough.',
+  tally: 'Tally-ho! Bear in sight\nClose in and hold off its wingtip to identify', tallySay: 'Tally ho. Close in and identify.', tag: 'BEAR', close: 'CLOSE ON ITS WINGTIP',
+  done: 'Bear identified: intercept complete!', doneSay: 'Lightning one, Binbrook. Good identification. Shadow it for now, then return to base.', leave: 'The Bear is turning for home' };
 function bearPath(B, s) { // position and heading round the racetrack (right-hand turns)
   const { C, u, n, R, L } = B, p = new THREE.Vector3(); let h, bank = 0, phi;
   s = ((s % B.P) + B.P) % B.P;
@@ -2818,21 +2996,23 @@ function updateIntercept(dt, t) {
   // props (only worth turning when near)
   const dist = B.grp.position.distanceTo(ac.pos);
   gunsightUpdate(dist, dt);
-  B.dot.visible = dist > 2500 && dist < 45000; B.dot.material.opacity = clamp(1.1 - dist / 45000, 0, .8); B.blades.visible = dist < 6000;
-  if (B.blades.visible) {
+  B.dot.visible = dist > 2500 && dist < 45000; B.dot.material.opacity = clamp(1.1 - dist / 45000, 0, .8);
+  if (B.blades) B.blades.visible = dist < 6000;
+  if (B.blades && B.blades.visible) {
     B.spin += dt * 2.3 * Math.PI * 2;
     B.props.forEach((p, i) => { B._m.makeRotationZ((i % 2 ? -1 : 1) * B.spin + i).setPosition(p); B.blades.setMatrixAt(i, B._m); });
     B.blades.instanceMatrix.needsUpdate = true;
   }
   // where you are, seen from the Bear
   _bl.copy(ac.pos).sub(B.grp.position).applyQuaternion(_bq.copy(B.grp.quaternion).invert());
-  if (dist < 3000) { const yaw = clamp(Math.atan2(_bl.x, _bl.z), -1.2, 1.2), pit = clamp(Math.atan2(_bl.y, Math.hypot(_bl.x, _bl.z)), -.5, .7); B.tur.rotation.set(-pit, yaw, 0, 'YXZ'); }
+  if (B.tick) B.tick(dt, t, dist, _bl);
+  if (B.tur && dist < 3000) { const yaw = clamp(Math.atan2(_bl.x, _bl.z), -1.2, 1.2), pit = clamp(Math.atan2(_bl.y, Math.hypot(_bl.x, _bl.z)), -.5, .7); B.tur.rotation.set(-pit, yaw, 0, 'YXZ'); }
   // collision with the Bear
   const fly = !ac.onGround && ac.crashed <= 0;
   if (fly && dist < 40) {
     const ax = Math.abs(_bl.x), ay = Math.abs(_bl.y), az = _bl.z;
-    const hit = (ax < 1.8 && ay < 1.8 && Math.abs(az) < 25) || (ax < 25 && ay < 1.2 && az > -4 && az < 16) || (ax < .6 && _bl.y > 0 && _bl.y < 9.5 && az > 14 && az < 24.5) || (ax < 7.5 && ay < 1.4 && az > 18 && az < 25.5);
-    if (hit) { ac.crashed = 3; ac.v = 0; showMsg('Collided with the Bear!\nBack to the QRA shed…', 3); buzz(1, 300); return; }
+    const hit = B.hit ? B.hit(ax, ay, az, _bl.y) : (ax < 1.8 && ay < 1.8 && Math.abs(az) < 25) || (ax < 25 && ay < 1.2 && az > -4 && az < 16) || (ax < .6 && _bl.y > 0 && _bl.y < 9.5 && az > 14 && az < 24.5) || (ax < 7.5 && ay < 1.4 && az > 18 && az < 25.5);
+    if (hit) { ac.crashed = 3; ac.v = 0; showMsg(TGT.crash, 3); buzz(1, 300); return; }
   }
   // wake: bumpy if you sit close behind it
   if (fly && _bl.z > 20 && _bl.z < 450 && Math.abs(_bl.x) < 45 && Math.abs(_bl.y) < 25) {
@@ -2849,8 +3029,8 @@ function updateIntercept(dt, t) {
   const st3 = String(steer).padStart(3, '0'), ang = Math.round(B.ALT * 3.28084 / 1000), altFt = (ac.pos.y - EYE) * 3.28084;
   if (I.phase === 'idle' && ac.airT > 2) {
     I.phase = 'vector'; I.next = t + 28; I.lastSteer = steer;
-    showMsg(`Binbrook GCI: Bear off Scarborough\nSteer ${st3}, angels ${ang}, range ${Math.round(nm)} miles`, 7);
-    gciSpeak(`Lightning one, Binbrook. Your target is a Bear, loitering off Scarborough. Vector ${sayDigits(st3)}, climb angels ${sayDigits(ang)}. Range ${Math.round(nm)} miles.`);
+    showMsg(`Binbrook GCI: ${TGT.msg}\nSteer ${st3}, angels ${ang}, range ${Math.round(nm)} miles`, 7);
+    gciSpeak(`Lightning one, Binbrook. ${TGT.say} Vector ${sayDigits(st3)}, climb angels ${sayDigits(ang)}. Range ${Math.round(nm)} miles.`);
   }
   if (I.phase === 'vector') {
     showGci(`GCI STEER ${st3}  BOGEY ${String(Math.round(nm)).padStart(3)}NM  ANGELS ${ang}${I.lock ? '  LOCK' : ''}`);
@@ -2861,23 +3041,23 @@ function updateIntercept(dt, t) {
       const hi = altFt < B.ALT * 3.28084 - 4000 ? `, climb angels ${sayDigits(ang)}` : altFt > B.ALT * 3.28084 + 4000 ? `, descend angels ${sayDigits(ang)}` : '';
       gciSpeak(`Steer ${sayDigits(st3)}${hi}. Range ${Math.round(nm)}.`);
     }
-    if (_bv.length() < 6000) { I.phase = 'visual'; showMsg('Tally-ho! Bear in sight\nClose in and hold off its wingtip to identify', 7); gciSpeak('Tally ho. Close in and identify.'); }
+    if (_bv.length() < 6000) { I.phase = 'visual'; showMsg(TGT.tally, 7); gciSpeak(TGT.tallySay); }
   }
   if (I.phase === 'visual') {
     const d = _bv.length(), cr = I.prevD ? (I.prevD - d) / Math.max(dt, 1e-3) * 1.94384 : 0; I.prevD = d; I.clos = (I.clos || 0) * .95 + cr * .05; const closing = Math.round(I.clos / 10) * 10;
     const beside = Math.abs(_bl.x) > 18 && Math.abs(_bl.z) < 60 && Math.abs(_bl.y) < 40;
     const relKt = Math.abs(ac.v - B.V) * 1.94384, ok = d < 300 && relKt < 35 && beside;
     I.hold = ok ? I.hold + dt : Math.max(0, I.hold - dt * 2);
-    showGci(`STEER ${st3}  ` + (ok ? `IDENTIFYING  HOLD ${Math.max(0, 5 - I.hold).toFixed(0)}s` : `BEAR ${(d / 1852).toFixed(1)}NM  ${d < 2000 ? 'CLOSE ON ITS WINGTIP' : 'CLOSING ' + Math.round(closing) + 'KT'}`));
+    showGci(`STEER ${st3}  ` + (ok ? `IDENTIFYING  HOLD ${Math.max(0, 5 - I.hold).toFixed(0)}s` : `${TGT.tag} ${(d / 1852).toFixed(1)}NM  ${d < 2000 ? TGT.close : 'CLOSING ' + Math.round(closing) + 'KT'}`));
     if (I.hold >= 5) {
       I.phase = 'done'; I.doneT = t; const s = Math.max(0, t - (I.t0 || t)), mm = Math.floor(s / 60), ss = String(Math.floor(s % 60)).padStart(2, '0');
-      showMsg(`Bear identified: intercept complete!\nTime from scramble ${mm}:${ss}. Return to Binbrook`, 10); playFanfare(); buzz(.6, 120);
-      gciSpeak('Lightning one, Binbrook. Good identification. Shadow it for now, then return to base.');
+      showMsg(`${TGT.done}\nTime from scramble ${mm}:${ss}. Return to Binbrook`, 10); playFanfare(); buzz(.6, 120);
+      gciSpeak(TGT.doneSay);
       showGci(`INTERCEPT COMPLETE  ${mm}:${ss}`);
     }
     if (d > 25000) { I.phase = 'vector'; I.next = t + 3; }
   }
-  if (I.phase === 'done' && B.mode === 'loiter' && t - I.doneT > 25) { B.mode = 'leave'; showMsg('The Bear is turning for home', 5); }
+  if (I.phase === 'done' && B.mode === 'loiter' && t - I.doneT > 25) { B.mode = 'leave'; showMsg(TGT.leave, 5); }
 }
 // AI.23 radar picture, after the owner's scope program (rscope13.py) and photo of the real scope: an amber filter over
 // the tube, the scales on the black bezel round it (range 4-8 and 0-4 tens of miles on the left, 0-10 miles and elevation
@@ -3245,7 +3425,7 @@ function updateTanker(dt, t) {
 try { TANK = buildVictor(); } catch (e) { console.error(e); TANK = null; }
 AFRM = { grp: new THREE.Group() }; cockpit.add(AFRM.grp); fitAirframe();
 INTC = { phase: 'idle', t0: 0, next: 0, gciText: null }; showGci('');
-try { BEAR = buildBear(); } catch (e) { console.error(e); BEAR = null; }
+try { BEAR = SANTA ? buildSanta() : buildBear(); } catch (e) { console.error(e); BEAR = null; }
 window.T5x = { get ac() { return ac; }, get BEAR() { return BEAR; }, get INTC() { return INTC; }, AFRM, bearPath, cockpit, renderer };
 window.T5x.TANK = TANK; window.T5x.AAR = AAR; window.T5x.tankerStart = tankerStart;
 
